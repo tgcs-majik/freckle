@@ -12,7 +12,6 @@
         team activity
       </v-chip>
     </v-card>
-
     <v-card
       v-for="(stream, i) in user.streams.items"
       :key="i"
@@ -23,8 +22,9 @@
       <v-row class="caption pl-4 pr-4 grey--text text--lighten-1">
         <v-col><strong>You</strong> created a new stream</v-col>
         <v-spacer></v-spacer>
-        
-        <v-col class="text-right"><timeago :datetime="parseInt(stream.createdAt)"></timeago></v-col>
+        <v-col class="text-right"
+          ><timeago :datetime="parseInt(stream.createdAt)"></timeago
+        ></v-col>
       </v-row>
       <v-divider></v-divider>
       <v-card-title>
@@ -43,7 +43,14 @@
 
 export default {
   name: "Home",
-  data: () => ( {} ),
-  props: [ "user" ],
+  props: {
+    user: {
+      type: Object,
+      default: function () {
+        return {}
+      }
+    }
+  },
+  data: () => ({})
 }
 </script>
