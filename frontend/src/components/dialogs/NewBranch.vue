@@ -59,6 +59,8 @@ export default {
   methods: {
     open() {
       this.dialog = true
+      this.name = ""
+      this.description = ""
       return new Promise((resolve, reject) => {
         this.resolve = resolve
         this.reject = reject
