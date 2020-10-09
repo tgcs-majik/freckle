@@ -82,7 +82,13 @@ export default {
       if (this.$refs.form) this.$refs.form.resetValidation()
 
       if (stream) {
-        this.stream = { ...stream }
+        this.stream = {
+          id: stream.id,
+          name: stream.name,
+          description: stream.description,
+          isPublic: stream.isPublic
+        }
+
         this.isEdit = true
       } else {
         this.stream = { isPublic: true }
