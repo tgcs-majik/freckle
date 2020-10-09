@@ -54,11 +54,7 @@ export default {
   data: () => ({
     dialog: false,
     stream: { isPublic: true },
-    // id: "",
-    // name: "",
     nameRules: [],
-    // description: "",
-    // isPublic: true,
     valid: true,
     isEdit: false
   }),
