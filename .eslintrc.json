@@ -7,12 +7,7 @@
   "parserOptions": {
     "ecmaVersion": 11
   },
-  "ignorePatterns": [
-    "modules/*/tests/*",
-    "node_modules/*",
-    "frontend/*",
-    "*.graphql"
-  ],
+  "ignorePatterns": ["modules/*/tests/*", "node_modules/*"],
   "rules": {
     "arrow-spacing": [
       2,
