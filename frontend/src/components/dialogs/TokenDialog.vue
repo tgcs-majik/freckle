@@ -3,7 +3,9 @@
     <v-card-title>
       Create a New Personal Access Token
       <v-spacer></v-spacer>
-      <v-btn text color="error" icon @click="clearAndClose"><v-icon>mdi-close</v-icon></v-btn>
+      <v-btn text color="error" icon @click="clearAndClose">
+        <v-icon>mdi-close</v-icon>
+      </v-btn>
     </v-card-title>
     <v-card-text>
       <v-form v-show="!fullTokenResult">
@@ -13,23 +15,15 @@
           minimum. For example, if your application or script will only read and
           write streams, select just those scopes.
         </p>
-        <template v-for="scope in scopes">
-          <v-row :key="scope.name" class="ml-1">
-            <v-col class="align-self-center pa-0">
-              <v-checkbox
-                v-model="selectedScopes"
-                :value="scope.name"
-                :label="`${scope.name}`"
-              />
-            </v-col>
-            <v-col class="align-self-center pa-0">
-              <span class="caption">{{ scope.description }}</span>
-            </v-col>
-            <v-col cols="12">
-              <v-divider class=""></v-divider>
-            </v-col>
-          </v-row>
-        </template>
+        <v-select
+          v-model="selectedScopes"
+          label="Scopes"
+          multiple
+          required
+          :items="parsedScopes"
+          chips
+          :menu-props="{ maxWidth: 420 }"
+        ></v-select>
         <p v-if="selectedScopes.length === 0" class="error--text">
           Please select some scopes.
         </p>
@@ -100,6 +94,18 @@ export default {
       ],
       selectedScopes: [],
       fullTokenResult: null
+    }
+  },
+  computed: {
+    parsedScopes() {
+      if (!this.scopes) return []
+      let arr = []
+      for (let s of this.scopes) {
+        arr.push({ text: s.name, value: s.name })
+        arr.push({ header: s.description })
+        arr.push({ divider: true })
+      }
+      return arr
     }
   },
   methods: {
