@@ -14,11 +14,15 @@ Comprehensive developer and user documentation can be found in our:
 
 ## Getting started
 
-Note, these are WIP instructions. For development purposes, to start a webpack live reload server run:
+Note, these are WIP instructions. More details coming soon!
+
+For development purposes, to start a webpack live reload server run:
 
 ```
 npm run serve
 ```
+
+You can now access the example at [http://localhost:9000/example.html](http://localhost:9000/example.html).
 
 To build the library, you should run:
 
@@ -32,4 +36,4 @@ If in trouble, the Speckle Community hangs out on [the forum](https://speckle.co
 
 ## License
 
-Unless otherwise described, the code in this repository is licensed under the Apache-2.0 License. Please note that some modules, extensions or code herein might be otherwise licensed. This is indicated either in the root of the containing folder under a different license file, or in the respective file's header. If you have any questions, don't hesitate to get in touch with us via [email](mailto:hello@speckle.systems).
+Unless otherwise described, the code in this repository is licensed under the Apache-2.0 License. If you have any questions, don't hesitate to get in touch with us via [email](mailto:hello@speckle.systems).
