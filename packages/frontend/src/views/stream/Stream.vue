@@ -1,11 +1,14 @@
 <template>
-  <v-container :fluid="$vuetify.breakpoint.mdAndDown">
-    <v-row justify="center">
-      <v-col cols="12" sm="12" lg="10" class="pt-10">
-        <router-view v-if="stream"></router-view>
-        <error-block v-else-if="error" :message="error" />
-      </v-col>
-    </v-row>
+  <div>
+    <v-container>
+      <v-row justify="center">
+        <v-col cols="12" sm="12" lg="10" class="pt-10">
+          <router-view v-if="stream"></router-view>
+          <error-block v-else-if="error" :message="error" />
+        </v-col>
+      </v-row>
+    </v-container>
+
     <v-snackbar :value="!loggedIn" color="primary" :timeout="-1">
       <p class="text-center my-0 title">Log in to see more!</p>
     </v-snackbar>
@@ -31,12 +34,9 @@
         >
           see
         </v-btn>
-        <!-- <v-btn icon v-bind="attrs" @click="commitSnackbar = false">
-          <v-icon>mdi-close</v-icon>
-        </v-btn> -->
       </template>
     </v-snackbar>
-  </v-container>
+  </div>
 </template>
 
 <script>
