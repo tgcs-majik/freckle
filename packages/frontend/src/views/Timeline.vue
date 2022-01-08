@@ -52,7 +52,12 @@
 
           <template #actions>
             <v-list rounded class="transparent">
-              <v-list-item link class="primary mb-4" dark @click="newStreamDialog++">
+              <v-list-item
+                link
+                class="primary mb-4"
+                dark
+                @click="$eventHub.$emit('show-new-stream-dialog')"
+              >
                 <v-list-item-icon>
                   <v-icon>mdi-plus-box</v-icon>
                 </v-list-item-icon>
@@ -78,7 +83,6 @@
       >
         <div class="sticky-top">
           <latest-blogposts></latest-blogposts>
-
         </div>
       </v-col>
     </v-row>
