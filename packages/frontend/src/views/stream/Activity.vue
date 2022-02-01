@@ -36,7 +36,7 @@ import gql from 'graphql-tag'
 export default {
   name: 'Activity',
   components: {
-    ListItemActivity: () => import('@/components/ListItemActivity'),
+    ListItemActivity: () => import('@/cleanup/components/activity/ListItemActivity'),
     InfiniteLoading: () => import('vue-infinite-loading')
   },
   data() {
