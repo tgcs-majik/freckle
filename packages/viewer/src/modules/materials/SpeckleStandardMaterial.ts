@@ -36,8 +36,11 @@ class SpeckleStandardMaterial extends MeshStandardMaterial {
       shader.fragmentShader = this.fragProgram
     }
 
+    if (defines) {
+      this.defines = {}
+    }
     for (var k = 0; k < defines.length; k++) {
-      this.defines[defines[k]] = ''
+      this.defines[defines[k]] = ' '
     }
   }
 
