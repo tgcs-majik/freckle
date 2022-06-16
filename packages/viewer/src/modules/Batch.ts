@@ -10,6 +10,7 @@ import {
 import { Line2 } from 'three/examples/jsm/lines/Line2'
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2'
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry'
+import { BatchUpdateRange } from './Batcher'
 import { Geometry } from './converter/Geometry'
 import SpeckleLineMaterial from './materials/SpeckleLineMaterial'
 import { NodeRenderView } from './NodeRenderView'
@@ -40,6 +41,9 @@ export default class Batch {
     this.mesh.material = material
   }
 
+  public updateDrawRanges(...ranges: BatchUpdateRange[]) {
+    console.warn(ranges)
+  }
   public addDrawGroup(start: number, count: number, materialIndex: number) {
     this.geometry.addGroup(start, count, materialIndex)
   }
@@ -63,8 +67,8 @@ export default class Batch {
   public getRenderView(index: number): NodeRenderView {
     for (let k = 0; k < this.renderViews.length; k++) {
       if (
-        index * 3 >= this.renderViews[k].batchStart &&
-        index * 3 < this.renderViews[k].batchEnd
+        index >= this.renderViews[k].batchStart &&
+        index < this.renderViews[k].batchEnd
       ) {
         return this.renderViews[k]
       }
@@ -137,7 +141,7 @@ export default class Batch {
       }
 
       position.set(points, offset)
-      this.renderViews[k].setBatchData(this.id, offset, points.length)
+      this.renderViews[k].setBatchData(this.id, offset / 6, points.length / 6)
 
       offset += points.length
     }
