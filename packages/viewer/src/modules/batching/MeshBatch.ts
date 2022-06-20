@@ -23,6 +23,10 @@ export default class MeshBatch implements Batch {
     this.renderViews = renderViews
   }
 
+  public getCount(): number {
+    return this.geometry.index.count
+  }
+
   public setBatchMaterial(material: Material) {
     this.batchMaterial = material
   }
