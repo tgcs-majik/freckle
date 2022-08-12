@@ -22,6 +22,9 @@ class SpeckleStandardMaterial extends MeshStandardMaterial {
     this.userData.uViewer_low = {
       value: new Vector3()
     }
+    this.userData.rteShadowMatrix = {
+      value: new Matrix4()
+    }
     ;(this as any).vertProgram = speckleStandardVert
     ;(this as any).fragProgram = speckleStandardFrag
     ;(this as any).uniforms = UniformsUtils.merge([
@@ -32,6 +35,9 @@ class SpeckleStandardMaterial extends MeshStandardMaterial {
         },
         uViewer_low: {
           value: this.userData.uViewer_low.value
+        },
+        rteShadowMatrix: {
+          value: this.userData.rteShadowMatrix.value
         }
       }
     ])
@@ -39,6 +45,7 @@ class SpeckleStandardMaterial extends MeshStandardMaterial {
     this.onBeforeCompile = function (shader) {
       shader.uniforms.uViewer_high = this.userData.uViewer_high
       shader.uniforms.uViewer_low = this.userData.uViewer_low
+      shader.uniforms.rteShadowMatrix = this.userData.rteShadowMatrix
       shader.vertexShader = this.vertProgram
       shader.fragmentShader = this.fragProgram
     }
@@ -59,6 +66,9 @@ class SpeckleStandardMaterial extends MeshStandardMaterial {
     }
     this.userData.uViewer_low = {
       value: new Vector3()
+    }
+    this.userData.rteShadowMatrix = {
+      value: new Matrix4()
     }
 
     this.defines['USE_RTE'] = ' '
