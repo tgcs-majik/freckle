@@ -97,9 +97,9 @@ export default {
     FilterNumericActive: () => import('@/main/components/viewer/FilterNumericActive')
   },
   props: {
-    props: {
-      type: Object,
-      default: () => {}
+    propertyFilters: {
+      type: Array,
+      default: () => []
     },
     sourceApplication: {
       type: String,
@@ -139,13 +139,13 @@ export default {
     topFilters() {
       if (this.allFilters.length === 0) return []
       const arr = []
-      arr.push(this.allFilters.find((f) => f.name === 'Object Type'))
+      arr.push(this.allFilters.find((f) => f.key === 'Object Type'))
       if (this.sourceApplication.toLowerCase().includes('revit')) {
-        arr.push(this.allFilters.find((f) => f.name === 'Level'))
-        arr.push(this.allFilters.find((f) => f.name === 'family'))
-        arr.push(this.allFilters.find((f) => f.name === 'type'))
-        arr.push(this.allFilters.find((f) => f.name === 'Area'))
-        arr.push(this.allFilters.find((f) => f.name === 'Volume'))
+        arr.push(this.allFilters.find((f) => f.key === 'Level'))
+        arr.push(this.allFilters.find((f) => f.key === 'family'))
+        arr.push(this.allFilters.find((f) => f.key === 'type'))
+        arr.push(this.allFilters.find((f) => f.key === 'Area'))
+        arr.push(this.allFilters.find((f) => f.key === 'Volume'))
       }
       return arr.filter((el) => !!el)
     },
@@ -161,7 +161,7 @@ export default {
     }
   },
   watch: {
-    props(newVal) {
+    propertyFilters(newVal) {
       if (newVal) {
         this.parseAndSetFilters()
       }
@@ -178,9 +178,6 @@ export default {
     }
   },
   mounted() {
-    if (this.props) {
-      this.parseAndSetFilters()
-    }
     if (this.$eventHub) {
       this.$eventHub.$on('structure-filters', () => {
         this.activeFilter = null
@@ -192,16 +189,21 @@ export default {
   },
   methods: {
     parseAndSetFilters() {
-      const keys = Object.keys(this.props)
+      // const keys = Object.keys(this.props)
       const filters = []
-      for (const key of keys) {
+      for (const rawFilter of this.propertyFilters) {
         const filter = {}
-        // Handle revit params
+        const key = rawFilter.key
+        // Handle revit params (a wee bit of FML moment)
         if (key.startsWith('parameters.')) {
           if (key.endsWith('.value')) {
-            filter.name = this.props[key.replace('.value', '.name')].allValues[0]
+            // filter.name = this.props[key.replace('.value', '.name')].allValues[0]
+            const nameProp = this.propertyFilters.find(
+              (f) => f.key === key.replace('.value', '.name')
+            )
+            filter.name = nameProp?.valueGroups[0].value
             filter.targetKey = key
-            filter.data = this.props[key]
+            filter.data = rawFilter
             filters.push(filter)
             continue
           } else {
@@ -212,7 +214,7 @@ export default {
         if (key === 'level.name') {
           filter.name = 'Level'
           filter.targetKey = key
-          filter.data = this.props[key]
+          filter.data = rawFilter
           filters.push(filter)
           continue
         }
@@ -220,7 +222,7 @@ export default {
         if (key === 'speckle_type') {
           filter.name = 'Object Type'
           filter.targetKey = key
-          filter.data = this.props[key]
+          filter.data = rawFilter
           filters.push(filter)
           continue
         }
@@ -250,7 +252,7 @@ export default {
 
         filter.name = key
         filter.targetKey = key
-        filter.data = this.props[key]
+        filter.data = rawFilter
         filters.push(filter)
       }
       this.allFilters = filters
