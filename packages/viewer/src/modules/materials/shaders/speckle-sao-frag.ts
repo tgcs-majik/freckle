@@ -211,6 +211,6 @@ export const speckleSaoFrag = /* glsl */ `
 			vec3 viewPosition = getViewPosition( vUv, centerDepth, centerViewZ );
 			float ambientOcclusion = getAmbientOcclusion( viewPosition, centerDepth );
 			gl_FragColor = getDefaultColor( vUv );
-			gl_FragColor.xyz *=  1.0 - ambientOcclusion;
+			gl_FragColor.xyz *=  1. - ambientOcclusion;
 			// gl_FragColor.xyz = depth_cross(vUv, viewPosition) * 0.5 + 0.5;
 		}`
