@@ -11,8 +11,9 @@ import {
 } from 'three'
 import { FullScreenQuad, Pass } from 'three/examples/jsm/postprocessing/Pass'
 import { CopyShader } from 'three/examples/jsm/shaders/CopyShader.js'
+import { InputColorTextureUniform, SpecklePass } from './SpecklePass'
 
-export class ApplySAOPass extends Pass {
+export class ApplySAOPass extends Pass implements SpecklePass {
   private fsQuad: FullScreenQuad
   public materialCopy: ShaderMaterial
 
@@ -35,26 +36,34 @@ export class ApplySAOPass extends Pass {
     this.materialCopy.blendDstAlpha = ZeroFactor
     this.materialCopy.blendEquationAlpha = AddEquation
 
-    // this.materialCopy.blending = CustomBlending
-    // this.materialCopy.blendSrc = OneFactor
-    // this.materialCopy.blendDst = OneFactor
-    // this.materialCopy.blendEquation = ReverseSubtractEquation
-    // this.materialCopy.blendSrcAlpha = OneFactor
-    // this.materialCopy.blendDstAlpha = OneFactor
-    // this.materialCopy.blendEquationAlpha = AddEquation
     this.materialCopy.needsUpdate = true
     this.fsQuad = new FullScreenQuad(this.materialCopy)
   }
 
-  public setAoTexture(texture: Texture) {
-    this.materialCopy.uniforms['tDiffuse'].value = texture
+  public setTexture(uName: InputColorTextureUniform, texture: Texture) {
+    this.materialCopy.uniforms[uName].value = texture
     this.materialCopy.needsUpdate = true
+  }
+
+  get displayName(): string {
+    return 'APPLYSAO'
+  }
+
+  get outputTexture(): Texture {
+    return null
+  }
+
+  setParams(params: unknown) {
+    params
   }
 
   render(renderer, writeBuffer, readBuffer /*, deltaTime, maskActive*/) {
     writeBuffer
     readBuffer
     renderer.setRenderTarget(null)
+    const rendereAutoClear = renderer.autoClear
+    renderer.autoClear = false
     this.fsQuad.render(renderer)
+    renderer.autoClear = rendereAutoClear
   }
 }

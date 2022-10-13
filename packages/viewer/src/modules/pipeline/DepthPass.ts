@@ -3,6 +3,7 @@ import {
   Color,
   DoubleSide,
   NoBlending,
+  Plane,
   RGBADepthPacking,
   Scene,
   Texture,
@@ -10,7 +11,7 @@ import {
 } from 'three'
 import { Pass } from 'three/examples/jsm/postprocessing/Pass'
 import SpeckleDepthMaterial from '../materials/SpeckleDepthMaterial'
-import { SpecklePass } from './Pipeline'
+import { SpecklePass } from './SpecklePass'
 
 export class DepthPass extends Pass implements SpecklePass {
   private renderTarget: WebGLRenderTarget
@@ -19,6 +20,9 @@ export class DepthPass extends Pass implements SpecklePass {
   private camera: Camera
 
   private colorBuffer: Color = new Color()
+
+  public onBeforeRender: () => void = null
+  public onAfterRender: () => void = null
 
   get displayName(): string {
     return 'DEPTH'
@@ -49,7 +53,11 @@ export class DepthPass extends Pass implements SpecklePass {
     this.depthMaterial.side = DoubleSide
   }
 
-  public update(camera: Camera, scene: Scene) {
+  public setClippingPlanes(planes: Plane[]) {
+    this.depthMaterial.clippingPlanes = planes
+  }
+
+  public update(scene: Scene, camera: Camera) {
     this.camera = camera
     this.scene = scene
   }
@@ -58,6 +66,7 @@ export class DepthPass extends Pass implements SpecklePass {
     writeBuffer
     readBuffer
 
+    this.onBeforeRender()
     renderer.getClearColor(this.colorBuffer)
     const originalClearAlpha = renderer.getClearAlpha()
     const originalAutoClear = renderer.autoClear
@@ -83,6 +92,7 @@ export class DepthPass extends Pass implements SpecklePass {
     renderer.autoClear = originalAutoClear
     renderer.setClearColor(this.colorBuffer)
     renderer.setClearAlpha(originalClearAlpha)
+    this.onAfterRender()
   }
 
   public setSize(width: number, height: number) {
