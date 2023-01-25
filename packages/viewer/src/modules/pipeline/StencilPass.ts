@@ -1,4 +1,15 @@
-import { Camera, Color, Material, Scene, Texture } from 'three'
+import {
+  AlwaysStencilFunc,
+  Camera,
+  Color,
+  DoubleSide,
+  Material,
+  ReplaceStencilOp,
+  Scene,
+  Texture,
+  Vector2
+} from 'three'
+import SpeckleDisplaceMaterial from '../materials/SpeckleDisplaceMaterial'
 import { BaseSpecklePass, SpecklePass } from './SpecklePass'
 
 export class StencilPass extends BaseSpecklePass implements SpecklePass {
@@ -9,12 +20,27 @@ export class StencilPass extends BaseSpecklePass implements SpecklePass {
   private clearColor: Color = null
   private clearAlpha = 0
   private clearDepth = true
+  private drawBufferSize: Vector2 = new Vector2()
 
   public onBeforeRender: () => void = null
   public onAfterRender: () => void = null
 
   public constructor() {
     super()
+    this.overrideMaterial = new SpeckleDisplaceMaterial({ color: 0xff0000 }, [
+      'USE_RTE'
+    ])
+    this.overrideMaterial.userData.displacement.value = 2
+    this.overrideMaterial.colorWrite = false
+    this.overrideMaterial.depthWrite = false
+    this.overrideMaterial.stencilWrite = true
+    this.overrideMaterial.stencilFunc = AlwaysStencilFunc
+    this.overrideMaterial.stencilWriteMask = 0xff
+    this.overrideMaterial.stencilRef = 0xff
+    this.overrideMaterial.stencilZFail = ReplaceStencilOp
+    this.overrideMaterial.stencilZPass = ReplaceStencilOp
+    this.overrideMaterial.stencilFail = ReplaceStencilOp
+    this.overrideMaterial.side = DoubleSide
   }
   public get displayName(): string {
     return 'STENCIL'
@@ -29,7 +55,7 @@ export class StencilPass extends BaseSpecklePass implements SpecklePass {
   }
 
   render(renderer, writeBuffer, readBuffer /*, deltaTime, maskActive */) {
-    this.onBeforeRender()
+    if (this.onBeforeRender) this.onBeforeRender()
     const oldAutoClear = renderer.autoClear
     renderer.autoClear = false
 
@@ -63,6 +89,9 @@ export class StencilPass extends BaseSpecklePass implements SpecklePass {
         renderer.autoClearDepth,
         renderer.autoClearStencil
       )
+    renderer.getDrawingBufferSize(this.drawBufferSize)
+    this.overrideMaterial.userData.size.value.copy(this.drawBufferSize)
+    renderer.clear(false, false, true)
     renderer.render(this.scene, this.camera)
 
     if (this.clearColor) {
@@ -73,6 +102,6 @@ export class StencilPass extends BaseSpecklePass implements SpecklePass {
       this.scene.overrideMaterial = oldOverrideMaterial
     }
     renderer.autoClear = oldAutoClear
-    this.onAfterRender()
+    if (this.onAfterRender) this.onAfterRender()
   }
 }
