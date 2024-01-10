@@ -1,14 +1,17 @@
-import SpeckleRenderer, { ObjectLayers } from '../SpeckleRenderer'
+import SpeckleRenderer from '../../SpeckleRenderer'
 
-import { ViewerEvent } from '../../IViewer'
+import { IViewer, ObjectLayers } from '../../../IViewer'
 import { PerpendicularMeasurement } from './PerpendicularMeasurement'
 import { Plane, Ray, Raycaster, Vector2, Vector3 } from 'three'
 import { PointToPointMeasurement } from './PointToPointMeasurement'
 import { Measurement, MeasurementState } from './Measurement'
-import { ExtendedIntersection } from '../objects/SpeckleRaycaster'
+import { ExtendedIntersection } from '../../objects/SpeckleRaycaster'
 import Logger from 'js-logger'
-import SpeckleMesh from '../objects/SpeckleMesh'
-import SpeckleGhostMaterial from '../materials/SpeckleGhostMaterial'
+import SpeckleMesh from '../../objects/SpeckleMesh'
+import SpeckleGhostMaterial from '../../materials/SpeckleGhostMaterial'
+import { Extension } from '../core-extensions/Extension'
+import { InputEvent } from '../../input/Input'
+import { ICameraProvider } from '../core-extensions/Providers'
 
 export enum MeasurementType {
   PERPENDICULAR,
@@ -31,33 +34,28 @@ const DefaultMeasurementsOptions = {
   precision: 2
 }
 
-export class Measurements {
-  private renderer: SpeckleRenderer = null
-  private measurements: Measurement[] = []
-  private measurement: Measurement = null
-  private selectedMeasurement: Measurement = null
-  private raycaster: Raycaster = null
-  private _options: MeasurementOptions = Object.assign({}, DefaultMeasurementsOptions)
-  private frameLock = false
+export class MeasurementsExtension extends Extension {
+  public get inject() {
+    return [ICameraProvider.Symbol]
+  }
+
+  protected renderer: SpeckleRenderer = null
+
+  protected measurements: Measurement[] = []
+  protected measurement: Measurement = null
+  protected selectedMeasurement: Measurement = null
+  protected raycaster: Raycaster = null
+  protected _options: MeasurementOptions = Object.assign({}, DefaultMeasurementsOptions)
+
+  private _frameLock = false
   private _enabled = false
   private _paused = false
+  private _sceneHit = false
+
   private pointBuff: Vector3 = new Vector3()
   private normalBuff: Vector3 = new Vector3()
   private screenBuff0: Vector2 = new Vector2()
   private screenBuff1: Vector2 = new Vector2()
-
-  public constructor(renderer: SpeckleRenderer) {
-    this.renderer = renderer
-    this.raycaster = new Raycaster()
-    this.raycaster.layers.set(ObjectLayers.MEASUREMENTS)
-
-    this.renderer.input.on('pointer-move', this.onPointerMove.bind(this))
-    this.renderer.input.on(ViewerEvent.ObjectClicked, this.onPointerClick.bind(this))
-    this.renderer.input.on(
-      ViewerEvent.ObjectDoubleClicked,
-      this.onPointerDoubleClick.bind(this)
-    )
-  }
 
   public get enabled(): boolean {
     return this._enabled
@@ -72,6 +70,7 @@ export class Measurements {
     if (this.measurement) {
       this.measurement.isVisible = value
       this.measurement.update()
+      if (!value) this.cancelMeasurement()
     }
     this.renderer.needsRender = true
     this.renderer.resetPipeline()
@@ -94,53 +93,56 @@ export class Measurements {
     this.applyOptions()
   }
 
-  public update() {
+  public constructor(viewer: IViewer, protected cameraProvider: ICameraProvider) {
+    super(viewer)
+    this.renderer = viewer.getRenderer()
+    this.raycaster = new Raycaster()
+    this.raycaster.layers.enable(ObjectLayers.MEASUREMENTS)
+
+    this.renderer.input.on(InputEvent.PointerMove, this.onPointerMove.bind(this))
+    this.renderer.input.on(InputEvent.Click, this.onPointerClick.bind(this))
+    this.renderer.input.on(InputEvent.DoubleClick, this.onPointerDoubleClick.bind(this))
+  }
+
+  public onLateUpdate(deltaTime: number) {
+    deltaTime
     if (!this._enabled) return
 
-    this.frameLock = false
-    this.renderer.renderer.getDrawingBufferSize(this.screenBuff0)
+    this._frameLock = false
+
     if (this.measurement)
       this.measurement.frameUpdate(
-        this.renderer.camera,
+        this.renderer.renderingCamera,
         this.screenBuff0,
         this.renderer.sceneBox
       )
     this.measurements.forEach((value: Measurement) => {
-      value.frameUpdate(this.renderer.camera, this.screenBuff0, this.renderer.sceneBox)
+      value.frameUpdate(
+        this.renderer.renderingCamera,
+        this.screenBuff0,
+        this.renderer.sceneBox
+      )
     })
   }
 
-  public fromMeasurementData(startPoint: Vector3, endPoint: Vector3) {
-    const measurement = new PointToPointMeasurement()
-    measurement.startPoint.copy(startPoint)
-    measurement.endPoint.copy(endPoint)
-    measurement.state = MeasurementState.DANGLING_END
-    measurement.update()
-    measurement.state = MeasurementState.COMPLETE
-    measurement.update()
-    this.measurements.push(this.measurement)
+  public onResize() {
+    this.renderer.renderer.getDrawingBufferSize(this.screenBuff0)
   }
 
-  public updateClippingPlanes(planes: Plane[]) {
-    this.measurements.forEach((value) => {
-      value.updateClippingPlanes(planes)
-    })
-  }
-
-  private onPointerMove(data) {
+  protected onPointerMove(data) {
     if (!this._enabled || this._paused) return
 
-    if (this.frameLock) {
+    if (this._frameLock) {
       return
     }
 
     let result =
       (this.renderer.intersections.intersect(
         this.renderer.scene,
-        this.renderer.camera,
+        this.renderer.renderingCamera,
         data,
         true,
-        this.renderer.currentSectionBox,
+        this.renderer.clippingVolume,
         [ObjectLayers.STREAM_CONTENT_MESH]
       ) as ExtendedIntersection[]) || []
 
@@ -151,7 +153,10 @@ export class Measurements {
       return !(material instanceof SpeckleGhostMaterial) && material.visible
     })
 
-    if (!result.length) return
+    if (!result.length) {
+      this._sceneHit = false
+      return
+    }
 
     if (!this.measurement) {
       this.startMeasurement()
@@ -173,15 +178,19 @@ export class Measurements {
     this.measurement.update()
 
     this.renderer.needsRender = true
-    this.renderer.resetPipeline(
-      /* Because of the camera controller library*/ this.renderer.camera.type ===
-        'OrthographicCamera'
-    )
-    this.frameLock = true
+    this.renderer.resetPipeline()
+    this._frameLock = true
+    this._sceneHit = true
   }
 
-  private onPointerClick(data) {
+  protected onPointerClick(data) {
     if (!this._enabled) return
+
+    const measurement = this.pickMeasurement(data)
+    if (measurement) {
+      this.selectMeasurement(measurement, true)
+      return
+    }
 
     if (data.event.button === 2) {
       this.cancelMeasurement()
@@ -190,6 +199,8 @@ export class Measurements {
 
     if (!this.measurement) return
 
+    if (!this._sceneHit) return
+
     if (this.measurement.state === MeasurementState.DANGLING_START)
       this.measurement.state = MeasurementState.DANGLING_END
     else if (this.measurement.state === MeasurementState.DANGLING_END) {
@@ -197,24 +208,29 @@ export class Measurements {
     }
   }
 
-  private onPointerDoubleClick(data) {
+  protected onPointerDoubleClick(data) {
+    const measurement = this.pickMeasurement(data)
+    if (measurement) {
+      this.cameraProvider.setCameraView(measurement.bounds, true)
+      return
+    }
     if (this._options.type === MeasurementType.PERPENDICULAR) {
       this.autoLazerMeasure(data)
       return
     }
   }
 
-  private autoLazerMeasure(data) {
+  protected autoLazerMeasure(data) {
     if (!this.measurement) return
 
     this.measurement.state = MeasurementState.DANGLING_START
     let result =
       (this.renderer.intersections.intersect(
         this.renderer.scene,
-        this.renderer.camera,
+        this.renderer.renderingCamera,
         data,
         true,
-        this.renderer.currentSectionBox,
+        this.renderer.clippingVolume,
         [ObjectLayers.STREAM_CONTENT_MESH]
       ) as ExtendedIntersection[]) || []
 
@@ -236,10 +252,10 @@ export class Measurements {
     let perpResult =
       (this.renderer.intersections.intersectRay(
         this.renderer.scene,
-        this.renderer.camera,
+        this.renderer.renderingCamera,
         new Ray(offsetPoint, startNormal),
         true,
-        this.renderer.currentSectionBox,
+        this.renderer.clippingVolume,
         [ObjectLayers.STREAM_CONTENT_MESH]
       ) as ExtendedIntersection[]) || []
 
@@ -264,7 +280,7 @@ export class Measurements {
     this.finishMeasurement()
   }
 
-  private startMeasurement() {
+  protected startMeasurement() {
     if (this._options.type === MeasurementType.PERPENDICULAR)
       this.measurement = new PerpendicularMeasurement()
     else if (this._options.type === MeasurementType.POINTTOPOINT)
@@ -272,21 +288,21 @@ export class Measurements {
 
     this.measurement.state = MeasurementState.DANGLING_START
     this.measurement.frameUpdate(
-      this.renderer.camera,
+      this.renderer.renderingCamera,
       this.screenBuff0,
       this.renderer.sceneBox
     )
     this.renderer.scene.add(this.measurement)
   }
 
-  private cancelMeasurement() {
+  protected cancelMeasurement() {
     this.renderer.scene.remove(this.measurement)
     this.measurement = null
     this.renderer.needsRender = true
     this.renderer.resetPipeline()
   }
 
-  private finishMeasurement() {
+  protected finishMeasurement() {
     this.measurement.state = MeasurementState.COMPLETE
     this.measurement.update()
     if (this.measurement.value > 0) {
@@ -296,68 +312,6 @@ export class Measurements {
       Logger.error('Ignoring zero value measurement!')
     }
     this.measurement = null
-  }
-
-  private snap(
-    intersection: ExtendedIntersection,
-    outPoint: Vector3,
-    outNormal: Vector3
-  ) {
-    const v0 = intersection.batchObject.bvh
-      .getVertexAtIndex(intersection.face.a)
-      .project(this.renderer.camera)
-    const v1 = intersection.batchObject.bvh
-      .getVertexAtIndex(intersection.face.b)
-      .project(this.renderer.camera)
-    const v2 = intersection.batchObject.bvh
-      .getVertexAtIndex(intersection.face.c)
-      .project(this.renderer.camera)
-
-    const projectedIntersection = intersection.point.project(this.renderer.camera)
-    const tri = [v0, v1, v2]
-    tri.sort((a, b) => {
-      return projectedIntersection.distanceTo(a) - projectedIntersection.distanceTo(b)
-    })
-    const closestScreen = this.renderer.NDCToScreen(tri[0].x, tri[0].y)
-    const intersectionScreen = this.renderer.NDCToScreen(
-      projectedIntersection.x,
-      projectedIntersection.y
-    )
-    this.screenBuff0.set(closestScreen.x, closestScreen.y)
-    this.screenBuff1.set(intersectionScreen.x, intersectionScreen.y)
-    const unprojectedPoint = tri[0].unproject(this.renderer.camera)
-    if (this.screenBuff0.distanceTo(this.screenBuff1) < 10 * window.devicePixelRatio) {
-      outPoint.copy(unprojectedPoint)
-      outNormal.copy(intersection.face.normal)
-    }
-  }
-
-  private flashMeasurement() {
-    let flashCount = 0
-    const maxFlashCount = 5
-    const handle = setInterval(() => {
-      this.measurement.highlight(Boolean(flashCount++ % 2))
-      if (flashCount >= maxFlashCount) {
-        clearInterval(handle)
-      }
-      this.renderer.needsRender = true
-      this.renderer.resetPipeline()
-    }, 100)
-  }
-
-  public pickMeasurement(data): Measurement {
-    this.measurements.forEach((value) => {
-      value.highlight(false)
-    })
-    this.raycaster.setFromCamera(data, this.renderer.camera)
-    const res = this.raycaster.intersectObjects(this.measurements, false)
-    return res[0]?.object as Measurement
-  }
-
-  public selectMeasurement(measurement: Measurement, value: boolean) {
-    this.cancelMeasurement()
-    measurement.highlight(value)
-    this.selectedMeasurement = measurement
   }
 
   public removeMeasurement() {
@@ -372,7 +326,77 @@ export class Measurements {
     }
   }
 
-  private applyOptions() {
+  protected flashMeasurement() {
+    let flashCount = 0
+    const maxFlashCount = 5
+    const handle = setInterval(() => {
+      this.measurement.highlight(Boolean(flashCount++ % 2))
+      if (flashCount >= maxFlashCount) {
+        clearInterval(handle)
+      }
+      this.renderer.needsRender = true
+      this.renderer.resetPipeline()
+    }, 100)
+  }
+
+  protected pickMeasurement(data): Measurement {
+    this.measurements.forEach((value) => {
+      value.highlight(false)
+    })
+    this.raycaster.setFromCamera(data, this.renderer.renderingCamera)
+    const res = this.raycaster.intersectObjects(this.measurements, false)
+    return res[0]?.object as Measurement
+  }
+
+  protected selectMeasurement(measurement: Measurement, value: boolean) {
+    this.cancelMeasurement()
+    measurement.highlight(value)
+    this.selectedMeasurement = measurement
+  }
+
+  protected snap(
+    intersection: ExtendedIntersection,
+    outPoint: Vector3,
+    outNormal: Vector3
+  ) {
+    const v0 = intersection.batchObject.accelerationStructure
+      .getVertexAtIndex(intersection.face.a)
+      .project(this.renderer.renderingCamera)
+    const v1 = intersection.batchObject.accelerationStructure
+      .getVertexAtIndex(intersection.face.b)
+      .project(this.renderer.renderingCamera)
+    const v2 = intersection.batchObject.accelerationStructure
+      .getVertexAtIndex(intersection.face.c)
+      .project(this.renderer.renderingCamera)
+
+    const projectedIntersection = intersection.point.project(
+      this.renderer.renderingCamera
+    )
+    const tri = [v0, v1, v2]
+    tri.sort((a, b) => {
+      return projectedIntersection.distanceTo(a) - projectedIntersection.distanceTo(b)
+    })
+    const closestScreen = this.renderer.NDCToScreen(tri[0].x, tri[0].y)
+    const intersectionScreen = this.renderer.NDCToScreen(
+      projectedIntersection.x,
+      projectedIntersection.y
+    )
+    this.screenBuff0.set(closestScreen.x, closestScreen.y)
+    this.screenBuff1.set(intersectionScreen.x, intersectionScreen.y)
+    const unprojectedPoint = tri[0].unproject(this.renderer.renderingCamera)
+    if (this.screenBuff0.distanceTo(this.screenBuff1) < 10 * window.devicePixelRatio) {
+      outPoint.copy(unprojectedPoint)
+      outNormal.copy(intersection.face.normal)
+    }
+  }
+
+  protected updateClippingPlanes(planes: Plane[]) {
+    this.measurements.forEach((value) => {
+      value.updateClippingPlanes(planes)
+    })
+  }
+
+  protected applyOptions() {
     const all = [this.measurement, ...this.measurements]
     all.forEach((value) => {
       if (value) {
@@ -381,8 +405,25 @@ export class Measurements {
         value.update()
       }
     })
-    this.renderer.enableLayers([ObjectLayers.MEASUREMENTS], this._options.visible)
+    this.viewer
+      .getRenderer()
+      .enableLayers([ObjectLayers.MEASUREMENTS], this._options.visible)
+
+    if (this._options.visible) this.raycaster.layers.enable(ObjectLayers.MEASUREMENTS)
+    else this.raycaster.layers.disable(ObjectLayers.MEASUREMENTS)
+
     this.renderer.needsRender = true
     this.renderer.resetPipeline()
+  }
+
+  public fromMeasurementData(startPoint: Vector3, endPoint: Vector3) {
+    const measurement = new PointToPointMeasurement()
+    measurement.startPoint.copy(startPoint)
+    measurement.endPoint.copy(endPoint)
+    measurement.state = MeasurementState.DANGLING_END
+    measurement.update()
+    measurement.state = MeasurementState.COMPLETE
+    measurement.update()
+    this.measurements.push(this.measurement)
   }
 }

@@ -1,14 +1,17 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
-import { Color, FrontSide } from 'three'
-import { SpeckleTypeAllRenderables } from './converter/GeometryConverter'
-import SpeckleStandardMaterial from './materials/SpeckleStandardMaterial'
-import { TreeNode, WorldTree } from './tree/WorldTree'
-import SpecklePointMaterial from './materials/SpecklePointMaterial'
-import { GeometryType } from './batching/Batch'
-import SpeckleLineMaterial from './materials/SpeckleLineMaterial'
+import { Color, DoubleSide, FrontSide } from 'three'
+import { TreeNode, WorldTree } from '../tree/WorldTree'
 import Logger from 'js-logger'
-import { NodeRenderView } from './tree/NodeRenderView'
 import _, { omit } from 'underscore'
+import { GeometryType } from '../batching/Batch'
+import SpeckleLineMaterial from '../materials/SpeckleLineMaterial'
+import SpecklePointMaterial from '../materials/SpecklePointMaterial'
+import SpeckleStandardMaterial from '../materials/SpeckleStandardMaterial'
+import { NodeRenderView } from '../tree/NodeRenderView'
+import { IViewer } from '../../IViewer'
+import { Extension } from './core-extensions/Extension'
+import { SpeckleTypeAllRenderables } from '../loaders/GeometryConverter'
+import { SpeckleLoader } from '../loaders/Speckle/SpeckleLoader'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type SpeckleObject = Record<string, any>
@@ -37,9 +40,8 @@ interface VisualDiffResult {
   modifiedNew: Array<NodeRenderView>
 }
 
-export class Differ {
-  private tree: WorldTree = null
-
+export class DiffExtension extends Extension {
+  protected tree: WorldTree = null
   private addedMaterialMesh: SpeckleStandardMaterial = null
   private changedNewMaterialMesh: SpeckleStandardMaterial = null
   private changedOldMaterialMesh: SpeckleStandardMaterial = null
@@ -50,20 +52,19 @@ export class Differ {
   private changedOldMaterialPoint: SpecklePointMaterial = null
   private removedMaterialPoint: SpecklePointMaterial = null
 
-  /** Urgh, state */
   private addedMaterials: Array<SpeckleMaterialType> = []
   private changedOldMaterials: Array<SpeckleMaterialType> = []
   private changedNewMaterials: Array<SpeckleMaterialType> = []
   private removedMaterials: Array<SpeckleMaterialType> = []
 
   private _materialGroups = null
+  private _visualDiff: VisualDiffResult = null
+  private _diffTime = -1
+  private _diffMode: VisualDiffMode = VisualDiffMode.COLORED
 
-  public get materialGroups() {
-    return this._materialGroups
-  }
-
-  public constructor(tree: WorldTree) {
-    this.tree = tree
+  public constructor(viewer: IViewer) {
+    super(viewer)
+    this.tree = viewer.getWorldTree()
 
     this.addedMaterialMesh = new SpeckleStandardMaterial(
       {
@@ -186,6 +187,62 @@ export class Differ {
     this.removedMaterialPoint.toneMapped = false
   }
 
+  private dynamicallyLoadedDiffResources = [] as string[]
+  public async diff(
+    urlA: string,
+    urlB: string,
+    mode: VisualDiffMode,
+    authToken?: string
+  ): Promise<DiffResult> {
+    const loadPromises = []
+    this.dynamicallyLoadedDiffResources = []
+
+    if (!this.tree.findId(urlA)) {
+      loadPromises.push(
+        this.viewer.loadObject(
+          new SpeckleLoader(this.viewer.getWorldTree(), urlA, authToken)
+        )
+      )
+      this.dynamicallyLoadedDiffResources.push(urlA)
+    }
+    if (!this.tree.findId(urlB)) {
+      loadPromises.push(
+        this.viewer.loadObject(
+          new SpeckleLoader(this.viewer.getWorldTree(), urlB, authToken)
+        )
+      )
+      this.dynamicallyLoadedDiffResources.push(urlB)
+    }
+    await Promise.all(loadPromises)
+
+    const diffResult = await this.getDiff(urlA, urlB)
+
+    const pipelineOptions = this.viewer.getRenderer().pipelineOptions
+    pipelineOptions.depthSide = FrontSide
+    this.viewer.getRenderer().pipelineOptions = pipelineOptions
+
+    this.updateVisualDiff(0, mode)
+
+    return Promise.resolve(diffResult)
+  }
+
+  /** Currently, the diff does not store the existing materials. We can do that if we need to */
+  public async undiff() {
+    const pipelineOptions = this.viewer.getRenderer().pipelineOptions
+    pipelineOptions.depthSide = DoubleSide
+    this.viewer.getRenderer().pipelineOptions = pipelineOptions
+    this.resetMaterialGroups()
+    this.viewer.getRenderer().resetMaterials()
+
+    const unloadPromises = []
+    if (this.dynamicallyLoadedDiffResources.length !== 0) {
+      for (const id of this.dynamicallyLoadedDiffResources)
+        unloadPromises.push(this.viewer.unloadObject(id))
+    }
+    this.dynamicallyLoadedDiffResources = []
+    await Promise.all(unloadPromises)
+  }
+
   private intersection(o1, o2) {
     const [k1, k2] = [Object.keys(o1), Object.keys(o2)]
     const [first, next] = k1.length > k2.length ? [k2, o1] : [k1, o2]
@@ -195,7 +252,7 @@ export class Differ {
   private buildIdMaps(
     rvs: Array<TreeNode>,
     idMap: { [id: string]: { node: TreeNode; applicationId: string } },
-    appIdMap: { [id: string]: number }
+    appIdMap: { [id: string]: TreeNode }
   ) {
     for (let k = 0; k < rvs.length; k++) {
       const atomicRv = rvs[k]
@@ -210,13 +267,15 @@ export class Differ {
         applicationId
       }
       if (applicationId) {
-        appIdMap[applicationId] = 1
+        appIdMap[applicationId] = atomicRv
       }
     }
   }
 
-  public diff(urlA: string, urlB: string): Promise<DiffResult> {
-    return this.diffIterative(urlA, urlB)
+  private async getDiff(urlA: string, urlB: string): Promise<DiffResult> {
+    const diffResult = await this.diffIterative(urlA, urlB)
+    this._visualDiff = this.getVisualDiffResult(diffResult)
+    return Promise.resolve(diffResult)
   }
 
   private diffBoolean(urlA: string, urlB: string): Promise<DiffResult> {
@@ -353,7 +412,7 @@ export class Differ {
         }
         const res2 = appIdMapA[applicationId]
         if (res2) {
-          modifiedNew.push(rvsB[k])
+          diffResult.modified.push([res2, rvsB[k]])
         } else {
           diffResult.added.push(rvsB[k])
         }
@@ -373,22 +432,38 @@ export class Differ {
         const res2 = appIdMapB[applicationId]
         if (!res2) {
           diffResult.removed.push(rvsA[k])
-        } else {
-          modifiedOld.push(rvsA[k])
         }
       } else {
         diffResult.unchanged.push(res)
       }
     }
-    modifiedOld.forEach((value, index) => {
-      value
-      diffResult.modified.push([modifiedOld[index], modifiedNew[index]])
-    })
+
     console.warn('Interative Time -> ', performance.now() - start)
+
     return Promise.resolve(diffResult)
   }
 
-  public setDiffTime(time: number) {
+  public updateVisualDiff(time?: number, mode?: VisualDiffMode) {
+    if (
+      (mode !== undefined && mode !== this._diffMode) ||
+      this._materialGroups === null
+    ) {
+      this.resetMaterialGroups()
+      this.buildMaterialGroups(mode)
+      this._diffMode = mode
+    }
+    if (time !== undefined && time !== this._diffTime) {
+      this.setDiffTime(time)
+      this._diffTime = time
+    }
+
+    this._materialGroups.forEach((value) => {
+      this.viewer.getRenderer().setMaterial(value.rvs, value.material)
+    })
+    this.viewer.requestRender()
+  }
+
+  private setDiffTime(time: number) {
     const from = Math.min(Math.max(1 - time, 0), 1)
     const to = Math.min(Math.max(time, 0), 1)
 
@@ -397,6 +472,7 @@ export class Differ {
         mat['clampOpacity'] !== undefined ? Math.min(from, mat['clampOpacity']) : from
       mat.depthWrite = from < 0.5 ? false : true
       mat.transparent = mat.opacity < 1
+      mat.needsCopy = true
     })
 
     this.changedOldMaterials.forEach((mat) => {
@@ -404,6 +480,7 @@ export class Differ {
         mat['clampOpacity'] !== undefined ? Math.min(to, mat['clampOpacity']) : to
       mat.depthWrite = to < 0.5 ? false : true
       mat.transparent = mat.opacity < 1
+      mat.needsCopy = true
     })
 
     this.changedNewMaterials.forEach((mat) => {
@@ -411,6 +488,7 @@ export class Differ {
         mat['clampOpacity'] !== undefined ? Math.min(from, mat['clampOpacity']) : from
       mat.depthWrite = from < 0.5 ? false : true
       mat.transparent = mat.opacity < 1
+      mat.needsCopy = true
     })
 
     this.removedMaterials.forEach((mat) => {
@@ -418,37 +496,24 @@ export class Differ {
         mat['clampOpacity'] !== undefined ? Math.min(to, mat['clampOpacity']) : to
       mat.depthWrite = to < 0.5 ? false : true
       mat.transparent = mat.opacity < 1
+      mat.needsCopy = true
     })
   }
 
-  public buildMaterialGroups(
-    mode: VisualDiffMode,
-    diffResult: DiffResult,
-    batchMaterials?: {
-      [id: string]: SpeckleStandardMaterial | SpecklePointMaterial | SpeckleLineMaterial
-    }
-  ) {
-    const start = performance.now()
+  private buildMaterialGroups(mode: VisualDiffMode) {
     switch (mode) {
       case VisualDiffMode.COLORED:
-        this._materialGroups = this.getColoredMaterialGroups(
-          this.getVisualDiffResult(diffResult)
-        )
+        this._materialGroups = this.getColoredMaterialGroups(this._visualDiff)
         break
       case VisualDiffMode.PLAIN:
-        this._materialGroups = this.getPlainMaterialGroups(
-          this.getVisualDiffResult(diffResult),
-          batchMaterials
-        )
+        this._materialGroups = this.getPlainMaterialGroups(this._visualDiff)
         break
       default:
         Logger.error(`Unsupported visual diff mode ${mode}`)
     }
-    console.warn('Material groups -> ', performance.now() - start)
-    return this._materialGroups
   }
 
-  public resetMaterialGroups() {
+  private resetMaterialGroups() {
     this._materialGroups = null
     this.addedMaterials = []
     this.changedOldMaterials = []
@@ -505,9 +570,7 @@ export class Differ {
       // Currently lines work with mesh specific materials due to how the LineBatch is implemented.
       // We could use specific line materials, but it won't make a difference until we elevate the
       // LineBatch a bit
-
       {
-        objectIds: [],
         rvs: visualDiffResult.added.filter(
           (value) =>
             value.geometryType === GeometryType.MESH ||
@@ -516,7 +579,6 @@ export class Differ {
         material: this.addedMaterialMesh
       },
       {
-        objectIds: [],
         rvs: visualDiffResult.modifiedNew.filter(
           (value) =>
             value.geometryType === GeometryType.MESH ||
@@ -525,7 +587,6 @@ export class Differ {
         material: this.changedNewMaterialMesh
       },
       {
-        objectIds: [],
         rvs: visualDiffResult.modifiedOld.filter(
           (value) =>
             value.geometryType === GeometryType.MESH ||
@@ -534,7 +595,6 @@ export class Differ {
         material: this.changedOldMaterialMesh
       },
       {
-        objectIds: [],
         rvs: visualDiffResult.removed.filter(
           (value) =>
             value.geometryType === GeometryType.MESH ||
@@ -544,7 +604,6 @@ export class Differ {
       },
       //POINTS
       {
-        objectIds: [],
         rvs: visualDiffResult.added.filter(
           (value) =>
             value.geometryType === GeometryType.POINT ||
@@ -553,7 +612,6 @@ export class Differ {
         material: this.addedMaterialPoint
       },
       {
-        objectIds: [],
         rvs: visualDiffResult.modifiedNew.filter(
           (value) =>
             value.geometryType === GeometryType.POINT ||
@@ -562,7 +620,6 @@ export class Differ {
         material: this.changedNewMaterialPoint
       },
       {
-        objectIds: [],
         rvs: visualDiffResult.modifiedOld.filter(
           (value) =>
             value.geometryType === GeometryType.POINT ||
@@ -571,7 +628,6 @@ export class Differ {
         material: this.changedOldMaterialPoint
       },
       {
-        objectIds: [],
         rvs: visualDiffResult.removed.filter(
           (value) =>
             value.geometryType === GeometryType.POINT ||
@@ -594,22 +650,11 @@ export class Differ {
     return groups.filter((value) => value.rvs.length > 0)
   }
 
-  private getPlainMaterialGroups(
-    visualDiffResult: VisualDiffResult,
-    batchMaterials: {
-      [id: string]: SpeckleStandardMaterial | SpecklePointMaterial | SpeckleLineMaterial
-    }
-  ) {
-    const added = this.getBatchesSubgroups(visualDiffResult.added, batchMaterials)
-    const changedOld = this.getBatchesSubgroups(
-      visualDiffResult.modifiedOld,
-      batchMaterials
-    )
-    const changedNew = this.getBatchesSubgroups(
-      visualDiffResult.modifiedNew,
-      batchMaterials
-    )
-    const removed = this.getBatchesSubgroups(visualDiffResult.removed, batchMaterials)
+  private getPlainMaterialGroups(visualDiffResult: VisualDiffResult) {
+    const added = this.getBatchesSubgroups(visualDiffResult.added)
+    const changedOld = this.getBatchesSubgroups(visualDiffResult.modifiedOld)
+    const changedNew = this.getBatchesSubgroups(visualDiffResult.modifiedNew)
+    const removed = this.getBatchesSubgroups(visualDiffResult.removed)
     this.addedMaterials = added.map((value) => value.material)
     this.changedOldMaterials = changedOld.map((value) => value.material)
     this.changedNewMaterials = changedNew.map((value) => value.material)
@@ -617,25 +662,20 @@ export class Differ {
     return [...added, ...changedOld, ...changedNew, ...removed]
   }
 
-  private getBatchesSubgroups(
-    subgroup: Array<NodeRenderView>,
-    batchMaterials: {
-      [id: string]: SpeckleStandardMaterial | SpecklePointMaterial | SpeckleLineMaterial
-    }
-  ) {
-    const groupBatches: Array<string> = [
-      ...Array.from(new Set(subgroup.map((value) => value.batchId)))
-    ] as Array<string>
+  private getBatchesSubgroups(subgroup: Array<NodeRenderView>) {
+    const groupBatches = _.groupBy(subgroup, 'batchId')
 
     const materialGroup = []
-    for (let k = 0; k < groupBatches.length; k++) {
-      const matClone = batchMaterials[groupBatches[k]].clone()
+    for (const k in groupBatches) {
+      const matClone = this.viewer
+        .getRenderer()
+        .getBatchMaterial(groupBatches[k][0])
+        .clone()
       matClone['clampOpacity'] = matClone.opacity
       matClone.opacity = 0.5
       matClone.transparent = true
       materialGroup.push({
-        objectIds: [],
-        rvs: subgroup.filter((value) => value.batchId === groupBatches[k]),
+        rvs: groupBatches[k],
         material: matClone
       })
     }

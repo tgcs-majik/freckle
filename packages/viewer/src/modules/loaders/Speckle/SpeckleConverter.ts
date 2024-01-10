@@ -1,22 +1,26 @@
 /* eslint-disable @typescript-eslint/no-unused-vars */
 import { generateUUID } from 'three/src/math/MathUtils'
-import { TreeNode, WorldTree } from '../tree/WorldTree'
+import { TreeNode, WorldTree } from '../../tree/WorldTree'
 import Logger from 'js-logger'
+import { AsyncPause } from '../../World'
+import { NodeMap } from '../../tree/NodeMap'
+import { Matrix4 } from 'three'
 
-export type ConverterResultDelegate = (object) => Promise<void>
-
+export type ConverterResultDelegate = () => Promise<void>
 export type ConverterNodeDelegate = (object, node) => Promise<void>
+
 /**
  * Utility class providing some top level conversion methods.
  * Warning: HIC SVNT DRACONES.
  */
-export default class Coverter {
+export default class SpeckleConverter {
   private objectLoader
-  private lastAsyncPause: number
   private activePromises: number
   private maxChildrenPromises: number
-  private spoofIDs = true
+  private spoofIDs = false
   private tree: WorldTree
+  private typeLookupTable: { [type: string]: string } = {}
+  private instanceCounter = 0
 
   private readonly NodeConverterMapping: {
     [name: string]: ConverterNodeDelegate
@@ -37,8 +41,11 @@ export default class Coverter {
     Ellipse: this.EllipseToNode.bind(this),
     RevitInstance: this.RevitInstanceToNode.bind(this),
     Text: this.TextToNode.bind(this),
-    Dimension: this.DimensionToNode.bind(this)
+    Dimension: this.DimensionToNode.bind(this),
+    Parameter: null
   }
+
+  private readonly IgnoreNodes = ['Parameter']
 
   constructor(objectLoader: unknown, tree: WorldTree) {
     if (!objectLoader) {
@@ -48,18 +55,9 @@ export default class Coverter {
     }
 
     this.objectLoader = objectLoader
-    this.lastAsyncPause = Date.now()
     this.activePromises = 0
     this.maxChildrenPromises = 200
     this.tree = tree
-  }
-
-  public async asyncPause() {
-    // Don't freeze the UI when doing all those traversals
-    if (Date.now() - this.lastAsyncPause >= 100) {
-      this.lastAsyncPause = Date.now()
-      await new Promise((resolve) => setTimeout(resolve, 0))
-    }
   }
 
   /**
@@ -75,8 +73,6 @@ export default class Coverter {
     callback: ConverterResultDelegate,
     node: TreeNode = null
   ) {
-    await this.asyncPause()
-
     // Exit on primitives (string, ints, bools, bigints, etc.)
     if (obj === null || typeof obj !== 'object') return
     if (obj.referencedId) obj = await this.resolveReference(obj)
@@ -100,38 +96,52 @@ export default class Coverter {
       return
     }
 
+    /** These are not needed as nodes */
+    if (this.IgnoreNodes.includes(this.getSpeckleType(obj))) {
+      return
+    }
+    /** Ignore objects with no id */
+    if (!obj.id) return
+
     const childNode: TreeNode = this.tree.parse({
-      id: !node ? objectURL : this.getNodeId(obj),
-      raw: Object.assign({}, obj),
+      id: this.getNodeId(obj),
+      raw: obj,
       atomic: true,
       children: []
     })
 
     if (node === null) {
-      this.tree.addSubtree(childNode)
-      // console.warn(`Added root node with id ${obj.id}`)
+      /** We're adding a parent for the entire model (subtree) */
+      const subtreeNode: TreeNode = this.tree.parse({
+        id: objectURL,
+        /* Hack required by frontend*/
+        raw: { id: objectURL, children: [obj] },
+        atomic: true,
+        children: []
+      })
+      this.tree.addSubtree(subtreeNode)
+      this.tree.addNode(childNode, subtreeNode)
     } else {
       this.tree.addNode(childNode, node)
-      // console.warn(`Added child node with id ${obj.id} to parent node ${node.model.id}`)
     }
 
     // If we can convert it, we should invoke the respective conversion routine.
-    const type = this.getSpeckleType(obj)
-
     if (this.directNodeConverterExists(obj)) {
       try {
         await this.convertToNode(obj.data || obj, childNode)
-        await callback(null /*await this.directConvert(obj.data || obj, scale)*/)
+        await callback()
         return
       } catch (e) {
         Logger.warn(
-          `(Traversing - direct) Failed to convert ${type} with id: ${obj.id}`,
+          `(Traversing - direct) Failed to convert ${this.getSpeckleType(
+            obj
+          )} with id: ${obj.id}`,
           e
         )
       }
     }
 
-    const target = obj //obj.data || obj
+    const target = obj
 
     // Check if the object has a display value of sorts
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -150,13 +160,13 @@ export default class Coverter {
         try {
           const nestedNode: TreeNode = this.tree.parse({
             id: this.getNodeId(displayValue),
-            raw: Object.assign({}, displayValue),
+            raw: displayValue,
             atomic: false,
             children: []
           })
           await this.convertToNode(displayValue, nestedNode)
           this.tree.addNode(nestedNode, childNode)
-          await callback({}) // use the parent's metadata!
+          await callback()
         } catch (e) {
           Logger.warn(
             `(Traversing) Failed to convert obj with id: ${obj.id} — ${e.message}`
@@ -168,17 +178,18 @@ export default class Coverter {
           if (!val.units) val.units = obj.units
           const nestedNode: TreeNode = this.tree.parse({
             id: this.getNodeId(val),
-            raw: Object.assign({}, val),
+            raw: val,
             atomic: false,
             children: []
           })
           await this.convertToNode(val, nestedNode)
           this.tree.addNode(nestedNode, childNode)
-          await callback({})
+          await callback()
         }
       }
 
       // If this is a built element and has a display value, only iterate through the "elements" prop if it exists.
+      /** 10.25.2023 This might be serious legacy stuff that we might not need anymore */
       if (obj.speckle_type.toLowerCase().includes('builtelements')) {
         const elements = this.getElementsValue(obj)
         if (elements) {
@@ -220,6 +231,7 @@ export default class Coverter {
     if (this.spoofIDs) return generateUUID()
     return obj.id
   }
+
   /**
    * Takes an array composed of chunked references and dechunks it.
    * @param  {[type]} arr [description]
@@ -261,12 +273,24 @@ export default class Coverter {
    * @return {[type]}     [description]
    */
   private getSpeckleType(obj): string {
+    let rawType = 'Base'
+    if (obj.data) rawType = obj.data.speckle_type ? obj.data.speckle_type : 'Base'
+    else rawType = obj.speckle_type ? obj.speckle_type : 'Base'
+
+    const lookup = this.typeLookupTable[rawType]
+    if (lookup) return lookup
+
+    let typeRet = 'Base'
     const typeChain = this.getSpeckleTypeChain(obj)
     for (const type of typeChain) {
       const nodeConverter = type in this.NodeConverterMapping
-      if (nodeConverter) return type
+      if (nodeConverter) {
+        typeRet = type
+        break
+      }
     }
-    return 'Base'
+    this.typeLookupTable[rawType] = typeRet
+    return typeRet
   }
 
   private getSpeckleTypeChain(obj): string[] {
@@ -274,18 +298,15 @@ export default class Coverter {
     if (obj.data)
       type = obj.data.speckle_type ? obj.data.speckle_type.split(':').reverse() : type
     else type = obj.speckle_type ? obj.speckle_type.split(':').reverse() : type
-    return type.map<string>((value: string) => {
+    type = type.map<string>((value: string) => {
       return value.split('.').reverse()[0]
     })
+
+    return type
   }
 
   private directNodeConverterExists(obj) {
-    const typeChain = this.getSpeckleTypeChain(obj)
-    for (const type of typeChain) {
-      const nodeConverter = type in this.NodeConverterMapping
-      if (nodeConverter) return nodeConverter
-    }
-    return false
+    return this.getSpeckleType(obj) in this.NodeConverterMapping
   }
 
   private async convertToNode(obj, node) {
@@ -338,6 +359,20 @@ export default class Coverter {
     return obj['@geometry'] || obj['geometry']
   }
 
+  /** We're wasting a few milis here, but it is what it is */
+  private getCompoundId(baseId, counter) {
+    const index = baseId.indexOf(NodeMap.COMPOUND_ID_CHAR)
+    if (index === -1) {
+      return baseId + NodeMap.COMPOUND_ID_CHAR + counter
+    }
+    return baseId.substring(0, index) + NodeMap.COMPOUND_ID_CHAR + counter
+  }
+
+  private getEmptyTransformData(id: string) {
+    // eslint-disable-next-line camelcase
+    return { id, speckle_type: 'Transform', units: 'm', matrix: new Array(16) }
+  }
+
   /**
    * 
     NODES
@@ -347,37 +382,11 @@ export default class Coverter {
     obj.target.units = obj.units
   }
 
-  // private hashCode = (input: string) => {
-  //   let hash = 0,
-  //     i,
-  //     chr
-  //   if (input.length === 0) return hash
-  //   for (i = 0; i < input.length; i++) {
-  //     chr = input.charCodeAt(i)
-  //     hash = (hash << 5) - hash + chr
-  //     hash |= 0 // Convert to 32bit integer
-  //   }
-  //   return hash
-  // }
-
-  // private hashCode = (input: string) => {
-  //   let hash = 0,
-  //     i,
-  //     chr
-  //   if (input.length === 0) return hash
-  //   for (i = 0; i < input.length; i++) {
-  //     chr = input.charCodeAt(i)
-  //     hash = (hash << 5) - hash + chr
-  //     hash |= 0 // Convert to 32bit integer
-  //   }
-  //   return hash
-  // }
-
   /** This is only used for Blocks to search for convertible objects, without using the main 'traverse' function
    *  It's only looking for 'elements' and 'displayValues'
    *  I think it can be used for RevitInstances as well to replace it's current lookup, but I'm afraid to do it
    */
-  private async displayableLookup(obj, node) {
+  private async displayableLookup(obj, node, instanced) {
     if (this.directNodeConverterExists(obj)) {
       await this.convertToNode(obj, node)
     } else {
@@ -390,15 +399,65 @@ export default class Coverter {
       for (const entry of entries) {
         const value = await this.resolveReference(entry)
         const valueNode: TreeNode = this.tree.parse({
-          id: this.getNodeId(value),
-          raw: Object.assign({}, value),
+          id: this.getCompoundId(value.id, this.instanceCounter++),
+          raw: value,
           atomic: false,
-          children: []
+          children: [],
+          instanced
         })
+
         this.tree.addNode(valueNode, node)
-        await this.displayableLookup(value, valueNode)
+        await this.displayableLookup(value, valueNode, instanced)
       }
     }
+  }
+
+  private async parseInstanceDefinitionGeometry(
+    instanceObj,
+    defGeometry,
+    instanceNode
+  ) {
+    const transformNodeId = generateUUID()
+    let transformData = null
+    /** Legacy form of Transform */
+    if (Array.isArray(instanceObj.transform)) {
+      transformData = this.getEmptyTransformData(transformNodeId)
+      transformData.units = instanceObj.units
+      transformData.matrix = instanceObj.transform
+    } else {
+      transformData = instanceObj.transform
+        ? instanceObj.transform
+        : this.getEmptyTransformData(transformNodeId)
+    }
+    const transformNode = this.tree.parse({
+      id: transformNodeId,
+      raw: transformData,
+      atomic: false,
+      children: []
+    })
+    this.tree.addNode(transformNode, instanceNode)
+
+    const childNode: TreeNode = this.tree.parse({
+      id: this.getCompoundId(defGeometry.id, this.instanceCounter++),
+      raw: defGeometry,
+      atomic: false,
+      children: [],
+      instanced: true
+    })
+    this.tree.addNode(childNode, transformNode)
+
+    await this.displayableLookup(defGeometry, childNode, true)
+  }
+
+  private async parseInstanceElement(instanceObj, elementObj, instanceNode) {
+    const childNode: TreeNode = this.tree.parse({
+      id: this.getNodeId(elementObj),
+      raw: elementObj,
+      atomic: false,
+      children: []
+    })
+    this.tree.addNode(childNode, instanceNode)
+    await this.displayableLookup(elementObj, childNode, false)
   }
 
   private async BlockInstanceToNode(obj, node) {
@@ -406,58 +465,30 @@ export default class Coverter {
     node.model.raw.definition = definition
     for (const def of this.getBlockDefinitionGeometry(definition)) {
       const ref = await this.resolveReference(def)
-      ref.id = ref.id + node.model.raw.transform.id
-      const childNode: TreeNode = this.tree.parse({
-        id: this.getNodeId(ref),
-        raw: Object.assign({}, ref),
-        atomic: false,
-        children: []
-      })
-      this.tree.addNode(childNode, node)
+      await this.parseInstanceDefinitionGeometry(obj, ref, node)
+    }
 
-      await this.displayableLookup(ref, childNode)
-      const elements = this.getElementsValue(obj)
-      if (elements) {
-        for (const element of elements) {
-          const ref = await this.resolveReference(element)
-          const childNode: TreeNode = this.tree.parse({
-            id: this.getNodeId(ref),
-            raw: Object.assign({}, ref),
-            atomic: false,
-            children: []
-          })
-          childNode.model.raw.host = obj.id
-          this.tree.addNode(childNode, node)
-          await this.displayableLookup(ref, childNode)
-        }
+    const elements = this.getElementsValue(obj)
+    if (elements) {
+      for (const element of elements) {
+        const elementObj = await this.resolveReference(element)
+        this.parseInstanceElement(obj, elementObj, node)
       }
     }
   }
 
   private async RevitInstanceToNode(obj, node) {
-    const traverseList = async (list, hostId?: string) => {
-      if (!list) return
-      for (const def of list) {
-        const ref = await this.resolveReference(def)
-        const childNode: TreeNode = this.tree.parse({
-          id: this.getNodeId(ref),
-          raw: Object.assign({}, ref),
-          atomic: false,
-          children: []
-        })
-        if (hostId) {
-          childNode.model.raw.host = hostId
-        }
-        this.tree.addNode(childNode, node)
-        await this.convertToNode(ref, childNode)
-      }
-    }
     const definition = await this.resolveReference(obj.definition)
     node.model.raw.definition = definition
+    await this.parseInstanceDefinitionGeometry(obj, definition, node)
 
-    await traverseList(this.getElementsValue(definition))
-    await traverseList(this.getDisplayValue(definition))
-    await traverseList(this.getElementsValue(obj), obj.id)
+    const elements = this.getElementsValue(obj)
+    if (elements) {
+      for (const element of elements) {
+        const elementObj = await this.resolveReference(element)
+        this.parseInstanceElement(obj, elementObj, node)
+      }
+    }
   }
 
   private async PointcloudToNode(obj, node) {
@@ -476,10 +507,13 @@ export default class Coverter {
 
       const ref = await this.resolveReference(displayValue)
       const nestedNode: TreeNode = this.tree.parse({
-        id: this.getNodeId(ref),
-        raw: Object.assign({}, ref),
+        id: node.model.instanced
+          ? this.getCompoundId(ref.id, this.instanceCounter++)
+          : this.getNodeId(ref),
+        raw: ref,
         atomic: false,
-        children: []
+        children: [],
+        ...(node.model.instanced && { instanced: node.model.instanced })
       })
       await this.convertToNode(ref, nestedNode)
       this.tree.addNode(nestedNode, node)
@@ -528,7 +562,7 @@ export default class Coverter {
     for (const displayValue of displayValues) {
       const childNode: TreeNode = this.tree.parse({
         id: this.getNodeId(displayValue),
-        raw: Object.assign({}, displayValue),
+        raw: displayValue,
         atomic: false,
         children: []
       })
@@ -557,7 +591,7 @@ export default class Coverter {
     }
     textObj['speckle_type'] = 'Objects.Other.Text'
     const textNode: TreeNode = this.tree.parse({
-      id: this.getNodeId(textObj),
+      id: generateUUID(),
       raw: textObj,
       atomic: false,
       children: []
@@ -570,8 +604,7 @@ export default class Coverter {
     return
   }
   private async LineToNode(obj, node) {
-    node.model.raw.start = Object.assign({}, obj.start)
-    node.model.raw.end = Object.assign({}, obj.end)
+    return
   }
 
   private async PolylineToNode(obj, node) {
@@ -595,14 +628,13 @@ export default class Coverter {
       }
       const nestedNode: TreeNode = this.tree.parse({
         id: this.getNodeId(element),
-        raw: Object.assign({}, element),
+        raw: element,
         atomic: false,
         children: []
       })
       await this.convertToNode(element, nestedNode)
       /** We're not adding the segments as children since they shouldn't exist as individual line elements */
       node.model.nestedNodes.push(nestedNode)
-      // WorldTree.getInstance(this.treeInstaceId).addNode(nestedNode, node)
     }
   }
 
@@ -619,14 +651,13 @@ export default class Coverter {
     displayValue.units = displayValue.units || obj.units
     const nestedNode: TreeNode = this.tree.parse({
       id: this.getNodeId(displayValue),
-      raw: Object.assign({}, displayValue),
+      raw: displayValue,
       atomic: false,
       children: []
     })
     await this.convertToNode(displayValue, nestedNode)
     /** We're not adding the segments as children since they shouldn't exist as individual line elements */
     node.model.nestedNodes.push(nestedNode)
-    // this.tree.addNode(nestedNode, node)
   }
 
   private async CircleToNode(obj, node) {

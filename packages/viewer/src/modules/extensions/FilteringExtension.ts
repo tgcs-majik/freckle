@@ -1,18 +1,18 @@
-import { Color, Texture } from 'three'
 import stc from 'string-to-color'
+import { Color, Texture } from 'three'
+
 import { Assets } from '../Assets'
-import { TreeNode, WorldTree } from '../tree/WorldTree'
-import { NodeRenderView } from '../tree/NodeRenderView'
-import {
-  PropertyInfo,
-  StringPropertyInfo,
-  NumericPropertyInfo
-} from './PropertyManager'
 import SpeckleRenderer from '../SpeckleRenderer'
-import EventEmitter from '../EventEmitter'
-import { ViewerEvent } from '../../IViewer'
-import SpeckleStandardMaterial from '../materials/SpeckleStandardMaterial'
-import SpecklePointMaterial from '../materials/SpecklePointMaterial'
+import { FilterMaterialType } from '../materials/Materials'
+import { NodeRenderView } from '../tree/NodeRenderView'
+import { Extension } from './core-extensions/Extension'
+import { TreeNode, WorldTree } from '../tree/WorldTree'
+import { IViewer, UpdateFlags, ViewerEvent } from '../../IViewer'
+import {
+  NumericPropertyInfo,
+  PropertyInfo,
+  StringPropertyInfo
+} from '../filtering/PropertyManager'
 
 export type FilteringState = {
   selectedObjects?: string[]
@@ -25,25 +25,7 @@ export type FilteringState = {
   passMax?: number | null
 }
 
-export enum FilterMaterialType {
-  SELECT,
-  GHOST,
-  GRADIENT,
-  COLORED,
-  OVERLAY,
-  HIDDEN
-}
-
-/** This needs to be rethunked */
-export interface FilterMaterial {
-  filterType: FilterMaterialType
-  userMaterial?: SpeckleStandardMaterial
-  rampIndex?: number
-  rampIndexColor?: Color
-  rampTexture?: Texture
-}
-
-export class FilteringManager extends EventEmitter {
+export class FilteringExtension extends Extension {
   public WTI: WorldTree
   private Renderer: SpeckleRenderer
   private StateKey: string = null
@@ -51,17 +33,17 @@ export class FilteringManager extends EventEmitter {
   private VisibilityState = new VisibilityState()
   private ColorStringFilterState = null
   private ColorNumericFilterState = null
-  private SelectionState = new GenericRvState()
-  private HighlightState = new GenericRvState()
   private UserspaceColorState = new UserspaceColorState()
-  private ColorStringFilterState2: ColorStringFilterState = null
-  private UserMaterialState = new UserMaterialState()
   private CurrentFilteringState: FilteringState = {} as FilteringState
 
-  public constructor(renderer: SpeckleRenderer, tree: WorldTree) {
-    super()
-    this.WTI = tree
-    this.Renderer = renderer
+  public get filteringState(): FilteringState {
+    return this.CurrentFilteringState
+  }
+
+  public constructor(viewer: IViewer) {
+    super(viewer)
+    this.WTI = this.viewer.getWorldTree()
+    this.Renderer = this.viewer.getRenderer()
   }
 
   public hideObjects(
@@ -151,26 +133,12 @@ export class FilteringManager extends EventEmitter {
         if (this.VisibilityState.ids[objectIds[k]])
           delete this.VisibilityState.ids[objectIds[k]]
       }
-      // this.VisibilityState.ids = objectIds.reduce(
-      //   (acc, curr) => ((acc[curr] = 1), acc),
-      //   {}
-      // )
     }
 
     if (command === Command.HIDE || command === Command.ISOLATE) {
-      Object.assign(
-        this.VisibilityState.ids,
-        objectIds.reduce((acc, curr) => ((acc[curr] = 1), acc), {})
-      )
-      // this.VisibilityState.ids = [
-      //   ...new Set([...objectIds, ...this.VisibilityState.ids])
-      // ]
+      const res = objectIds.reduce((acc, curr) => ((acc[curr] = 1), acc), {})
+      Object.assign(this.VisibilityState.ids, res)
     }
-
-    /** Not needed anymore */
-    // this.VisibilityState.ids = this.VisibilityState.ids.filter(
-    //   (id) => id !== undefined && id !== null
-    // )
 
     const enabled = Object.keys(this.VisibilityState.ids).length !== 0
     if (!enabled) {
@@ -205,10 +173,6 @@ export class FilteringManager extends EventEmitter {
     if (!this.VisibilityState.ids[node.model.raw.id]) {
       this.VisibilityState.rvs.push(...rvs)
     } else {
-      // take out rvs that do not match our ids
-      /** 'includes' still eats up more CPU than we'd like, but improving it
-       *  would require too many "risky" changes
-       */
       this.VisibilityState.rvs = this.VisibilityState.rvs.filter(
         (rv) => !rvs.includes(rv)
       )
@@ -275,7 +239,8 @@ export class FilteringManager extends EventEmitter {
     const colorGroups: ValueGroupColorItemNumericProps[] = []
 
     this.WTI.walk((node: TreeNode) => {
-      if (!node.model.atomic || this.WTI.isRoot(node)) return true
+      if (!node.model.atomic || this.WTI.isRoot(node) || this.WTI.isSubtreeRoot(node))
+        return true
 
       const rvs = this.WTI.getRenderTree().getRenderViewsForNode(node, node)
       const idx = matchingIds[node.model.raw.id]
@@ -324,7 +289,7 @@ export class FilteringManager extends EventEmitter {
     // 07.05.2023: Attempt on fixing the issue described above. This fixes #1525, but it does
     // add a bit of overhead. Not 100% sure if it breaks anything else tho'
     this.WTI.walk((node: TreeNode) => {
-      if (!node.model.atomic || this.WTI.isRoot(node)) {
+      if (!node.model.atomic || this.WTI.isRoot(node) || this.WTI.isSubtreeRoot(node)) {
         return true
       }
       const vg = valueGroupColors.find((v) => {
@@ -362,40 +327,6 @@ export class FilteringManager extends EventEmitter {
     return this.setFilters()
   }
 
-  public selectObjects(objectIds: string[]) {
-    this.resetSelection()
-    this.populateGenericState(objectIds, this.SelectionState)
-    if (this.SelectionState.rvs.length !== 0) {
-      this.SelectionState.id = this.Renderer.applyDirectFilter(
-        this.SelectionState.rvs,
-        {
-          filterType: FilterMaterialType.SELECT
-        }
-      )
-    }
-    this.Renderer.updateClippingPlanes()
-    this.Renderer.viewer.requestRender()
-    this.emit(ViewerEvent.FilteringStateSet, this.CurrentFilteringState)
-    return this.CurrentFilteringState
-  }
-
-  public highlightObjects(objectIds: string[], ghost = false) {
-    this.resetHighlight()
-    this.HighlightState.ghost = ghost
-    this.populateGenericState(objectIds, this.HighlightState)
-    if (this.HighlightState.rvs.length !== 0) {
-      this.HighlightState.id = this.Renderer.applyDirectFilter(
-        this.HighlightState.rvs,
-        {
-          filterType: FilterMaterialType.OVERLAY
-        }
-      )
-    }
-    this.Renderer.viewer.requestRender()
-    this.emit(ViewerEvent.FilteringStateSet, this.CurrentFilteringState)
-    return this.CurrentFilteringState
-  }
-
   public setUserObjectColors(groups: { objectIds: string[]; color: string }[]) {
     this.UserspaceColorState = new UserspaceColorState()
     // Resetting any other filtering color ops as they're not compatible
@@ -411,19 +342,20 @@ export class FilteringManager extends EventEmitter {
       return { ...g, nodes: [], rvs: [] }
     })
 
-    this.WTI.walk((node: TreeNode) => {
-      if (!node.model?.raw?.id) return true
-      for (const group of localGroups) {
-        if (group.objectIds.includes(node.model.raw.id)) {
-          group.nodes.push(node)
-          const rvsNodes = this.WTI.getRenderTree()
-            .getRenderViewNodesForNode(node, node)
-            .map((rvNode) => rvNode.model.renderView)
-          if (rvsNodes) group.rvs.push(...rvsNodes)
+    for (const group of localGroups) {
+      for (let k = 0; k < group.objectIds.length; k++) {
+        const nodes = this.WTI.findId(group.objectIds[k])
+        if (nodes) {
+          group.nodes.push(...nodes)
+          nodes.forEach((node: TreeNode) => {
+            const rvsNodes = this.WTI.getRenderTree()
+              .getRenderViewNodesForNode(node, node)
+              .map((rvNode) => rvNode.model.renderView)
+            if (rvsNodes) group.rvs.push(...rvsNodes)
+          })
         }
       }
-      return true
-    })
+    }
 
     this.UserspaceColorState.groups = localGroups
     const rampTexture = Assets.generateDiscreetRampTexture(
@@ -438,126 +370,20 @@ export class FilteringManager extends EventEmitter {
     return this.setFilters()
   }
 
-  public setUserMaterials(
-    groups: {
-      objectIds: string[]
-      material: SpeckleStandardMaterial | SpecklePointMaterial
-      rvs?: NodeRenderView[]
-    }[]
-  ) {
-    this.UserMaterialState = new UserMaterialState()
-    const localGroups: {
-      objectIds: string[]
-      material: SpeckleStandardMaterial | SpecklePointMaterial
-      nodes: TreeNode[]
-      rvs: NodeRenderView[]
-    }[] = groups.map((g) => {
-      return { ...g, nodes: [], rvs: g.rvs ? g.rvs : [] }
-    })
-
-    this.WTI.walk((node: TreeNode) => {
-      if (!node.model?.raw?.id) return true
-      for (const group of localGroups) {
-        if (group.rvs.length > 0) return true
-
-        if (group.objectIds.includes(node.model.raw.id)) {
-          group.nodes.push(node)
-          const rvsNodes = this.WTI.getRenderTree()
-            .getRenderViewNodesForNode(node, node)
-            .map((rvNode) => rvNode.model.renderView)
-          if (rvsNodes) group.rvs.push(...rvsNodes)
-        }
-      }
-      return true
-    })
-
-    this.UserMaterialState.groups = localGroups
-    return this.setFilters()
-  }
-
-  public removeUserMaterials() {
-    this.UserMaterialState = null
-    return this.setFilters()
-  }
-
-  private populateGenericState(objectIds, state) {
-    let ids = [...objectIds] //, ...this.getDescendantIds(objectIds)]
-    /** There's a lot of duplicate ids coming in from 'getDescendantIds'. We remove them
-     *  to avoid the large redundancy they incurr otherwise.
-     */
-    ids = [...Array.from(new Set(ids.map((value) => value)))]
-    state.rvs = []
-    state.ids = []
-    const nodes = []
-    if (ids.length !== 0) {
-      /** This walk still takes longer than we'd like */
-      this.WTI.walk((node: TreeNode) => {
-        if (ids.indexOf(node.model.raw.id) !== -1) {
-          nodes.push(node)
-        }
-        return true
-      })
-      for (let k = 0; k < nodes.length; k++) {
-        /** There's also quite a lot of redundancy here as well. The nodes coming are
-         * hierarchical and we end up getting the same render views more than once.
-         */
-        const rvs = this.WTI.getRenderTree().getRenderViewNodesForNode(
-          nodes[k],
-          nodes[k]
-        )
-        if (rvs) {
-          state.rvs.push(...rvs.map((e) => e.model.renderView))
-          state.ids.push(...rvs.map((e) => e.model.raw.id))
-        }
-      }
-    }
-  }
-
-  public resetSelection() {
-    if (this.SelectionState.rvs.length > 0) {
-      this.Renderer.removeDirectFilter(this.SelectionState.id)
-    }
-    this.SelectionState = new GenericRvState()
-    this.Renderer.updateClippingPlanes()
-    this.Renderer.viewer.requestRender()
-    this.emit(ViewerEvent.FilteringStateSet, this.CurrentFilteringState)
-    return this.CurrentFilteringState
-  }
-
-  public resetHighlight() {
-    if (this.HighlightState.rvs.length > 0) {
-      this.Renderer.removeDirectFilter(this.HighlightState.id)
-    }
-    this.HighlightState = new GenericRvState()
-    this.Renderer.viewer.requestRender()
-    this.emit(ViewerEvent.FilteringStateSet, this.CurrentFilteringState)
-    return this.CurrentFilteringState
-  }
-
-  public reset(): FilteringState {
-    this.Renderer.clearFilter()
+  public resetFilters(): FilteringState {
     this.VisibilityState = new VisibilityState()
     this.ColorStringFilterState = null
     this.ColorNumericFilterState = null
-    this.SelectionState = new GenericRvState()
-    this.HighlightState = new GenericRvState()
     this.UserspaceColorState = null
     this.StateKey = null
+    this.Renderer.resetMaterials()
+    this.viewer.requestRender(UpdateFlags.RENDER | UpdateFlags.SHADOWS)
     return null
   }
 
   private setFilters(): FilteringState {
+    this.viewer.getRenderer().resetMaterials()
     this.CurrentFilteringState = {}
-
-    this.Renderer.clearFilter()
-    this.Renderer.beginFilter()
-
-    //User materials
-    if (this.UserMaterialState) {
-      for (const group of this.UserMaterialState.groups) {
-        this.Renderer.applyMaterial(group.rvs, group.material)
-      }
-    }
 
     // String based colors
     if (this.ColorStringFilterState) {
@@ -565,7 +391,7 @@ export class FilteringManager extends EventEmitter {
       let k = -1
       for (const group of this.ColorStringFilterState.colorGroups) {
         k++
-        this.Renderer.applyFilter(group.rvs, {
+        this.Renderer.setMaterial(group.rvs, {
           filterType: FilterMaterialType.COLORED,
           rampIndex: k / this.ColorStringFilterState.colorGroups.length,
           rampIndexColor: group.color,
@@ -583,11 +409,20 @@ export class FilteringManager extends EventEmitter {
     // Number based colors
     if (this.ColorNumericFilterState) {
       for (const group of this.ColorNumericFilterState.colorGroups) {
-        this.Renderer.applyFilter(group.rvs, {
+        this.Renderer.setMaterial(group.rvs, {
           filterType: FilterMaterialType.GRADIENT,
           rampIndex: group.value
         })
       }
+
+      const ghostNonMatching = this.ColorNumericFilterState.nonMatchingRvs
+
+      if (ghostNonMatching.length) {
+        this.Renderer.setMaterial(ghostNonMatching, {
+          filterType: FilterMaterialType.GHOST
+        })
+      }
+
       this.CurrentFilteringState.activePropFilterKey =
         this.ColorNumericFilterState.currentProp.key
       this.CurrentFilteringState.passMin =
@@ -610,7 +445,7 @@ export class FilteringManager extends EventEmitter {
       this.VisibilityState.command === Command.UNISOLATE
 
     if (isShowHide || isIsolate) {
-      this.Renderer.applyFilter(this.VisibilityState.rvs, {
+      this.Renderer.setMaterial(this.VisibilityState.rvs, {
         filterType: this.VisibilityState.ghost
           ? FilterMaterialType.GHOST
           : FilterMaterialType.HIDDEN
@@ -635,7 +470,7 @@ export class FilteringManager extends EventEmitter {
       ghostNonMatching = this.ColorNumericFilterState.ghost
 
     if (nonMatchingRvs) {
-      this.Renderer.applyFilter(nonMatchingRvs, {
+      this.Renderer.setMaterial(nonMatchingRvs, {
         filterType: ghostNonMatching
           ? FilterMaterialType.GHOST
           : FilterMaterialType.HIDDEN // TODO: ghost
@@ -647,7 +482,7 @@ export class FilteringManager extends EventEmitter {
       let m = -1
       for (const group of this.UserspaceColorState.groups) {
         m++
-        this.Renderer.applyFilter(group.rvs, {
+        this.Renderer.setMaterial(group.rvs, {
           filterType: FilterMaterialType.COLORED,
           rampIndex: m / this.UserspaceColorState.groups.length,
           rampIndexColor: new Color(group.color),
@@ -661,31 +496,7 @@ export class FilteringManager extends EventEmitter {
       }
     }
 
-    this.Renderer.endFilter()
-
-    /** We apply any preexisting highlights after finishing the filter batch */
-    if (this.HighlightState.rvs.length !== 0) {
-      this.HighlightState.id = this.Renderer.applyDirectFilter(
-        this.HighlightState.rvs,
-        {
-          filterType: this.HighlightState.ghost
-            ? FilterMaterialType.GHOST
-            : FilterMaterialType.OVERLAY
-        }
-      )
-    }
-
-    /** We apply any preexisting selections after finishing the filter batch */
-    if (this.SelectionState.rvs.length !== 0) {
-      this.SelectionState.id = this.Renderer.applyDirectFilter(
-        this.SelectionState.rvs,
-        {
-          filterType: FilterMaterialType.SELECT
-        }
-      )
-    }
-
-    this.Renderer.viewer.requestRender()
+    this.Renderer.viewer.requestRender(UpdateFlags.RENDER | UpdateFlags.SHADOWS)
     this.emit(ViewerEvent.FilteringStateSet, this.CurrentFilteringState)
     return this.CurrentFilteringState
   }
@@ -696,17 +507,7 @@ export class FilteringManager extends EventEmitter {
     const key = objectIds.join(',')
 
     if (this.idCache[key] && this.idCache[key].length) return this.idCache[key]
-    /** This doesn't return descendants correctly for some streams like:
-     * https://speckle.xyz/streams/2f9f2f3021/commits/75bd13f513
-     */
-    // this.WTI.walk((node: TreeNode) => {
-    //   if (objectIds.includes(node.model.raw.id) && node.model.raw.__closure) {
-    //     const ids = Object.keys(node.model.raw.__closure)
-    //     allIds.push(...ids)
-    //     this.idCache[node.model.raw.id] = ids
-    //   }
-    //   return true
-    // })
+
     this.WTI.walk((node: TreeNode) => {
       if (objectIds.includes(node.model.raw.id)) {
         const subtree = node.all((node) => {
@@ -779,17 +580,6 @@ type ValueGroupColorItemNumericProps = {
   value: number
 }
 
-class GenericRvState {
-  public id: string
-  public ids: string[] = []
-  public rvs: NodeRenderView[] = []
-  public ghost = false
-  public reset() {
-    this.rvs = []
-    this.ids = []
-  }
-}
-
 class UserspaceColorState {
   public groups: {
     objectIds: string[]
@@ -798,19 +588,6 @@ class UserspaceColorState {
     rvs: NodeRenderView[]
   }[] = []
   public rampTexture: Texture
-  public reset() {
-    this.groups = []
-  }
-}
-
-class UserMaterialState {
-  public groups: {
-    objectIds: string[]
-    nodes: TreeNode[]
-    rvs: NodeRenderView[]
-    material: SpeckleStandardMaterial | SpecklePointMaterial
-  }[] = []
-
   public reset() {
     this.groups = []
   }
