@@ -1,20 +1,22 @@
 <template>
-  <ViewerLayoutSidePanel @close="$emit('close')">
-    <template #title>Models</template>
+  <ViewerLayoutSidePanel title="Models">
     <template #actions>
       <div class="flex gap-x-1.5">
         <FormButton
           size="sm"
-          color="outline"
+          color="subtle"
           :icon-left="PlusIcon"
+          hide-text
           :disabled="showRemove"
           @click="open = true"
         >
-          Add
+          Add model
         </FormButton>
         <FormButton
+          v-if="resourceItems.length"
           size="sm"
-          color="outline"
+          color="subtle"
+          hide-text
           :icon-left="showRemove ? CheckIcon : MinusIcon"
           :disabled="!removeEnabled"
           @click="showRemove = !showRemove"
@@ -23,7 +25,7 @@
         </FormButton>
       </div>
     </template>
-    <div class="flex flex-col space-y-2 px-1 py-1">
+    <div class="flex flex-col space-y-2 px-1 py-1 h-full">
       <template v-if="resourceItems.length">
         <div
           v-for="({ model, versionId }, index) in modelsAndVersionIds"
@@ -47,6 +49,11 @@
           />
         </template>
       </template>
+      <div v-else class="flex flex-col items-center justify-center gap-4 h-full">
+        <IconViewerModels class="h-10 w-10 text-foreground-2" />
+        <p class="text-body-xs text-foreground-2">No models loaded, yet.</p>
+        <FormButton @click="open = true">Add model</FormButton>
+      </div>
     </div>
     <ViewerResourcesAddModelDialog v-model:open="open" />
   </ViewerLayoutSidePanel>
