@@ -12,8 +12,12 @@ import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { createTestStreams } from '@/test/speckle-helpers/streamHelper'
 import { expect } from 'chai'
 import { omit } from 'lodash-es'
+import { getFeatureFlags } from '@/modules/shared/helpers/envHelper'
 
-describe('Models', () => {
+const { FF_PERSONAL_PROJECTS_LIMITS_ENABLED } = getFeatureFlags()
+
+// With personal project limits on, no model can be added to a personal project
+;(FF_PERSONAL_PROJECTS_LIMITS_ENABLED ? describe.skip : describe)('Models', () => {
   const me: BasicTestUser = {
     name: 'hello itsa me',
     email: '',

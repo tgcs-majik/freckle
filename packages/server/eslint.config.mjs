@@ -47,10 +47,10 @@ const configs = [
               // These two folders were under the Speckle Enterprise Edition license
               // and are removed from this repository. Nothing may import them.
               group: [
-                '@/modules/workspaces',
-                '@/modules/workspaces/**',
-                '@/modules/gatekeeper',
-                '@/modules/gatekeeper/**'
+                '**/modules/workspaces',
+                '**/modules/workspaces/**',
+                '**/modules/gatekeeper',
+                '**/modules/gatekeeper/**'
               ],
               message:
                 'This module was Enterprise Edition licensed and is not part of this repository.'
