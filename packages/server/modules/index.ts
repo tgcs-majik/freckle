@@ -85,12 +85,7 @@ async function autoloadFromDirectory(dirPath: string) {
 }
 
 const getEnabledModuleNames = () => {
-  const {
-    FF_AUTOMATE_MODULE_ENABLED,
-    FF_GENDOAI_MODULE_ENABLED,
-    FF_WORKSPACES_MODULE_ENABLED,
-    FF_GATEKEEPER_MODULE_ENABLED
-  } = getFeatureFlags()
+  const { FF_AUTOMATE_MODULE_ENABLED, FF_GENDOAI_MODULE_ENABLED } = getFeatureFlags()
   const moduleNames = [
     'acc',
     'accessrequests',
@@ -120,9 +115,6 @@ const getEnabledModuleNames = () => {
   // TODO: add acc with feature flag?
   if (FF_AUTOMATE_MODULE_ENABLED) moduleNames.push('automate')
   if (FF_GENDOAI_MODULE_ENABLED) moduleNames.push('gendo')
-  // the order of the event listeners matters
-  if (FF_GATEKEEPER_MODULE_ENABLED) moduleNames.push('gatekeeper')
-  if (FF_WORKSPACES_MODULE_ENABLED) moduleNames.push('workspaces')
   return moduleNames
 }
 

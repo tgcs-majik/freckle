@@ -1,17 +1,11 @@
 import { ProjectRecordVisibility } from '@/modules/core/helpers/types'
-import { getFeatureFlags } from '@/modules/shared/helpers/envHelper'
-import type { BasicTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
-import {
-  assignToWorkspaces,
-  createTestWorkspace
-} from '@/modules/workspaces/tests/helpers/creation'
 import type { BasicTestUser } from '@/test/authHelper'
 import { createTestUser, createTestUsers } from '@/test/authHelper'
 import type { UsersRetrievalInput } from '@/modules/core/graph/generated/graphql'
 import { UsersRetrievalDocument } from '@/modules/core/graph/generated/graphql'
 import type { ExecuteOperationOptions, TestApolloServer } from '@/test/graphqlHelper'
 import { testApolloServer } from '@/test/graphqlHelper'
-import { beforeEachContext, getMainTestRegionKeyIfMultiRegion } from '@/test/hooks'
+import { beforeEachContext } from '@/test/hooks'
 import { waitForRegionUsers } from '@/test/speckle-helpers/regions'
 import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import {
@@ -21,8 +15,6 @@ import {
 } from '@/test/speckle-helpers/streamHelper'
 import { Roles } from '@speckle/shared'
 import { expect } from 'chai'
-
-const { FF_WORKSPACES_MODULE_ENABLED } = getFeatureFlags()
 
 describe('Users @graphql', () => {
   let me: BasicTestUser = {
@@ -44,9 +36,7 @@ describe('Users @graphql', () => {
     const BASIC_COLLABORATOR_PROJECT_USER_COUNT = Math.floor(RANDOMIZED_USER_COUNT / 2)
     const WORKSPACE_COLLABORATOR_USER_COUNT =
       RANDOMIZED_USER_COUNT - BASIC_COLLABORATOR_PROJECT_USER_COUNT
-    const WORKSPACE_GUEST_USER_COUNT = FF_WORKSPACES_MODULE_ENABLED
-      ? Math.floor(WORKSPACE_COLLABORATOR_USER_COUNT / 3)
-      : 0
+    const WORKSPACE_GUEST_USER_COUNT = 0
 
     const firstSpecificUser: BasicTestUser = {
       name: 'first specific user',
@@ -59,13 +49,6 @@ describe('Users @graphql', () => {
       id: ''
     }
     let randomizedUsers: BasicTestUser[]
-
-    const myWorkspace: BasicTestWorkspace = {
-      name: 'My Workspace #1',
-      ownerId: '',
-      id: '',
-      slug: ''
-    }
 
     const myWorkspaceCollaboratorProject: BasicTestStream = {
       name: 'My Workspace Collaborator Project #1',
@@ -108,14 +91,9 @@ describe('Users @graphql', () => {
     before(async () => {
       await Promise.all([
         createTestStream(myBasicCollaboratorProject, me),
-        createTestStream(myNoCollaboratorProject, me),
-        createTestWorkspace(myWorkspace, me, {
-          regionKey: getMainTestRegionKeyIfMultiRegion()
-        })
+        createTestStream(myNoCollaboratorProject, me)
       ])
 
-      myWorkspaceCollaboratorProject.workspaceId = myWorkspace.id
-      myPrivateWorkspaceCollaboratorProject.workspaceId = myWorkspace.id
       await createTestStreams([
         [myWorkspaceCollaboratorProject, me],
         [myPrivateWorkspaceCollaboratorProject, me]
@@ -171,19 +149,13 @@ describe('Users @graphql', () => {
       ]
 
       // Assign to workspaces (or attach to other project)
-      if (FF_WORKSPACES_MODULE_ENABLED) {
-        await assignToWorkspaces(
-          workspaceCollaborators.map(({ user, role }) => [myWorkspace, user, role])
-        )
-      } else {
-        await addAllToStream(
-          myWorkspaceCollaboratorProject,
-          workspaceCollaborators.map(({ user }) => user),
-          {
-            owner: me
-          }
-        )
-      }
+      await addAllToStream(
+        myWorkspaceCollaboratorProject,
+        workspaceCollaborators.map(({ user }) => user),
+        {
+          owner: me
+        }
+      )
 
       // Add specific user to myPrivateWorkspaceCollaboratorProject
       await addAllToStream(

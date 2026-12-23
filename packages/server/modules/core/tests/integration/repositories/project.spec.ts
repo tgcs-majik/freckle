@@ -10,19 +10,11 @@ import { queryAllProjectsFactory } from '@/modules/core/services/projects'
 import { getExplicitProjects } from '@/modules/core/repositories/streams'
 import { expect } from 'chai'
 import { db } from '@/db/knex'
-import {
-  buildBasicTestWorkspace,
-  createTestWorkspace
-} from '@/modules/workspaces/tests/helpers/creation'
-import { getFeatureFlags } from '@/modules/shared/helpers/envHelper'
 import { getAllProjectsChecksumFactory } from '@/modules/core/repositories/projects'
 import { isMultiRegionTestMode } from '@/test/speckle-helpers/regions'
 import { getDb } from '@/modules/multiregion/utils/dbSelector'
 
-const { FF_WORKSPACES_MODULE_ENABLED } = getFeatureFlags()
-
 describe('projects repository', () => {
-  const workspace = buildBasicTestWorkspace()
   const user = buildBasicTestUser()
   const user2 = buildBasicTestUser()
 
@@ -30,9 +22,7 @@ describe('projects repository', () => {
     await createTestUser(user)
     await createTestUser(user2)
 
-    await createTestWorkspace(workspace, user)
-
-    await createTestStream(buildBasicTestProject({ workspaceId: workspace.id }), user)
+    await createTestStream(buildBasicTestProject(), user)
     await createTestStream(buildBasicTestProject(), user)
 
     const pairs: [BasicTestStream, BasicTestUser][] = []
@@ -55,18 +45,6 @@ describe('projects repository', () => {
 
     expect(first.value).to.be.an('array').that.has.lengthOf(2)
   })
-  ;(FF_WORKSPACES_MODULE_ENABLED ? it : it.skip)(
-    'is able to query by workspaceId',
-    async () => {
-      const asyncQueryGenerator = queryAllProjects({
-        workspaceId: workspace.id
-      })
-
-      const first = await asyncQueryGenerator.next()
-
-      expect(first.value).to.be.an('array').that.has.lengthOf(1)
-    }
-  )
 
   it('yield projects in groups of 100', async () => {
     const asyncQueryGenerator = queryAllProjects({
