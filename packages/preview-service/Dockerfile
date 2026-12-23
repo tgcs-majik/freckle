@@ -43,17 +43,17 @@ RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
     --no-install-recommends \
     # up to date ca-certs are required for downloading the google signing key
-    ca-certificates=20230311+deb12u1 \
-    tini=0.19.0-1+b3 \
-    fonts-ipafont-gothic=00303-23 \
-    fonts-wqy-zenhei=0.9.45-8 \
-    fonts-thai-tlwg=1:0.7.3-1 \
-    fonts-kacst=2.01+mry-15 \
-    fonts-freefont-ttf=20120503-10 \
-    libxss1=1:1.2.3-1 \
+    ca-certificates \
+    tini \
+    fonts-ipafont-gothic \
+    fonts-wqy-zenhei \
+    fonts-thai-tlwg \
+    fonts-kacst \
+    fonts-freefont-ttf \
+    libxss1 \
     # libegl1 & libxext6 are required for hardware accelarated rendering to work
-    libegl1=1.6.0-1 \
-    libxext6=2:1.3.4-1+b1 && \
+    libegl1 \
+    libxext6 && \
     # Clean up
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
@@ -61,7 +61,7 @@ RUN apt-get update && \
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
     # --no-install-recommends # This is causing issues with the google-chrome-stable install as not all gpg components are installed if recommended installs are disabled
-    gnupg=2.2.40-1.1+deb12u2 && \
+    gnupg && \
     # Clean up
     apt-get clean && \
     rm -rf /var/lib/apt/lists/*
@@ -99,11 +99,9 @@ RUN groupadd -g 30000 -r pptruser && \
 ARG CACHE_BUST=1
 
 # install google chrome
-# hadolint ignore=DL3008
 RUN apt-get update && \
     DEBIAN_FRONTEND=noninteractive apt-get install -y \
     --no-install-recommends \
-    # wget has different versions for different architectures so we cannot pin version
     wget && \
     wget -q -O - https://dl-ssl.google.com/linux/linux_signing_key.pub | gpg --dearmor -o /usr/share/keyrings/googlechrome-linux-keyring.gpg && \
     sh -c 'echo "deb [arch=amd64 signed-by=/usr/share/keyrings/googlechrome-linux-keyring.gpg] https://dl-ssl.google.com/linux/chrome/deb/ stable main" >> /etc/apt/sources.list.d/google.list' && \

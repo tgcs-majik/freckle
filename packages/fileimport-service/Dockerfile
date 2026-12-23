@@ -14,13 +14,12 @@ WORKDIR /speckle-server
 ARG TINI_VERSION=v0.19.0
 ARG SPECKLE_IFC_VERSION=0.2.2
 
-# hadolint ignore=DL3008
 RUN apt-get update -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y \
      --no-install-recommends \
-     ca-certificates=20240203 \
-     curl=8.5.0-2ubuntu10.9 \
-     gosu=1.17-1ubuntu0.24.04.3 \
+     ca-certificates \
+     curl \
+     gosu \
     && curl -L -o speckleifc.tar.gz https://github.com/specklesystems/speckleifc/archive/refs/tags/v${SPECKLE_IFC_VERSION}.tar.gz \
     && mkdir speckleifc \
     && tar --strip-components=1 -C speckleifc -xzf speckleifc.tar.gz speckleifc-${SPECKLE_IFC_VERSION} \
@@ -58,8 +57,8 @@ RUN yarn workspaces foreach -Wt run build
 RUN apt-get update -y \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y \
      --no-install-recommends \
-     python3.12=3.12.3-1ubuntu0.13 \
-     python3-pip=24.0+dfsg-1ubuntu1.3 \
+     python3.12 \
+     python3-pip \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
 
