@@ -38106,7 +38106,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"yauzl@npm:^3.4.0":
+"yauzl@npm:^3.1.2, yauzl@npm:^3.4.0":
   version: 3.4.0
   resolution: "yauzl@npm:3.4.0"
   dependencies:
