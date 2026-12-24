@@ -26,13 +26,11 @@ RUN apt-get update -y \
     && rm speckleifc.tar.gz \
     && curl -fsSL https://github.com/krallin/tini/releases/download/${TINI_VERSION}/tini -o /usr/bin/tini \
     && chmod +x /usr/bin/tini \
-    && curl -fsSL https://deb.nodesource.com/setup_22.x -o nodesource_setup.sh \
+    && curl -fsSL https://deb.nodesource.com/setup_26.x -o nodesource_setup.sh \
     && gosu root:root bash nodesource_setup.sh \
     && DEBIAN_FRONTEND=noninteractive apt-get install -y \
      --no-install-recommends \
-     nodejs=22.14.0-1nodesource1 \
-    && npm install -g corepack@0.30.0 \
-    && corepack enable \
+     nodejs \
     && DEBIAN_FRONTEND=noninteractive apt-get remove curl -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
@@ -46,7 +44,8 @@ COPY packages/frontend-2/type-augmentations/stubs packages/frontend-2/type-augme
 COPY packages/shared/package.json packages/shared/
 COPY packages/fileimport-service/package.json packages/fileimport-service/
 
-RUN PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus --all
+RUN ln -s /speckle-server/.yarn/releases/yarn-*.cjs /usr/local/bin/yarn \
+    && PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus --all
 
 # build shared libraries
 COPY packages/shared packages/shared/

@@ -6,7 +6,7 @@
   "name": "root",
   "private": true,
   "engines": {
-    "node": "^22.17.1"
+    "node": "^26.0.0"
   },
   "scripts": {
     "build": "yarn workspaces foreach --parallel --topological --verbose --worktree run build",
@@ -97,7 +97,7 @@
     "wait-on": ">=7.2.0",
     "yauzl": "^3.4.0",
     "vitest": "^3.0.7",
-    "@types/node": "22.16.2",
+    "@types/node": "26.6.12",
     "bull-board/express": "^4.20.0",
     "express/path-to-regexp": "^0.1.12"
   },

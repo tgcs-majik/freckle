@@ -57,10 +57,10 @@ We have a detailed section on [deploying a Speckle server](https://docs.speckle.
 ## TL;DR;
 
 We're using yarn and its workspaces functionalities to manage the monorepo.
-Make sure you are using [Node](https://nodejs.org/en) version 22.
+Make sure you are using the [Node](https://nodejs.org/en) version in `.nvmrc` (see [docs/node.md](docs/node.md)).
 To get started, run:
 
-1. `corepack enable`
+1. `npm install --global yarn`
 1. `yarn`
 1. `yarn build:public`
 1. `yarn build`

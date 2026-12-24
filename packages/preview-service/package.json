@@ -12,7 +12,7 @@
   },
   "type": "module",
   "engines": {
-    "node": "^22.17.1"
+    "node": "^26.0.0"
   },
   "scripts": {
     "build:frontend": "yarn workspace @speckle/preview-frontend build",
@@ -46,7 +46,7 @@
     "@swc/cli": "^0.5.1",
     "@swc/core": "^1.9.3",
     "@types/express": "^4.17.13",
-    "@types/node": "^18.19.38",
+    "@types/node": "^26.6.12",
     "@types/pngjs": "^6.0.5",
     "eslint": "^9.4.0",
     "eslint-config-prettier": "^9.1.0",

@@ -1,7 +1,8 @@
 ARG NODE_ENV=production
+ARG NODE_IMAGE=node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 # NOTE: Docker context should be set to git root directory, to include the viewer
-FROM node:18-bookworm-slim@sha256:408f8cbbb7b33a5bb94bdb8862795a94d2b64c2d516856824fd86c4a5594a443 AS build-stage
+FROM ${NODE_IMAGE} AS build-stage
 
 # Consume the ARG from the global scope
 ARG NODE_ENV
@@ -21,7 +22,8 @@ COPY packages/viewer/package.json ./packages/viewer/
 COPY packages/objectloader2/package.json ./packages/objectloader2/
 COPY packages/shared/package.json ./packages/shared/
 
-RUN PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus -A
+RUN ln -s /speckle-server/.yarn/releases/yarn-*.cjs /usr/local/bin/yarn \
+    && PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus -A
 
 # Only copy in the relevant source files for the dependencies
 COPY packages/shared ./packages/shared/
@@ -35,7 +37,7 @@ RUN yarn workspaces foreach -Wt run build
 
 # google-chrome-stable is only available for amd64 so we have to fix the platform
 # hadolint ignore=DL3029
-FROM --platform=linux/amd64 node:22-bookworm-slim@sha256:221ee67425de7a3c11ce4e81e63e50caaec82ede3a7d34599ab20e59d29a0cb5 AS node
+FROM --platform=linux/amd64 ${NODE_IMAGE} AS node
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 # Install tini, and fonts
@@ -48,7 +50,7 @@ RUN apt-get update && \
     fonts-ipafont-gothic \
     fonts-wqy-zenhei \
     fonts-thai-tlwg \
-    fonts-kacst \
+    fonts-kacst-one \
     fonts-freefont-ttf \
     libxss1 \
     # libegl1 & libxext6 are required for hardware accelarated rendering to work
@@ -86,7 +88,8 @@ COPY --link --from=build-stage /speckle-server/packages/preview-frontend/dist ./
 
 WORKDIR /speckle-server/packages/preview-service
 
-RUN PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus --production
+RUN ln -s /speckle-server/.yarn/releases/yarn-*.cjs /usr/local/bin/yarn \
+    && PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus --production
 
 RUN groupadd -g 30000 -r pptruser && \
     useradd -r -g pptruser -G audio,video -u 800 pptruser && \
