@@ -16,6 +16,7 @@ readme.md
 **/.venv
 
 **/**.spec.ts
+**/**.spec.js
 
 .pnp.*
 .yarn/*
