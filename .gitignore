@@ -89,3 +89,6 @@ packages/*/.tshy/
 
 .nuxt
 .output
+
+# AI scratch — prompts, notes, drafts. Never tracked.
+ai/temp/

@@ -1,7 +1,7 @@
 import { Buffer } from 'node:buffer'
 import request from 'supertest'
 import { expect } from 'chai'
-import { beforeEachContext, getMainTestRegionKeyIfMultiRegion } from '@/test/hooks'
+import { beforeEachContext } from '@/test/hooks'
 import { Scopes } from '@/modules/core/helpers/mainConstants'
 import { db } from '@/db/knex'
 import { createTokenFactory } from '@/modules/core/services/tokens'
@@ -13,7 +13,6 @@ import {
 import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { createTestStream } from '@/test/speckle-helpers/streamHelper'
 import { waitForRegionUser } from '@/test/speckle-helpers/regions'
-import { createTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
 import { faker } from '@faker-js/faker'
 import { createTestUser, type BasicTestUser } from '@/test/authHelper'
 import cryptoRandomString from 'crypto-random-string'
@@ -40,12 +39,6 @@ describe('Blobs integration @blobstorage', () => {
   let app: Express.Application
   let token: string
   let user: BasicTestUser
-  const workspace = {
-    name: 'Anutha Blob Test Workspace #1',
-    ownerId: '',
-    id: '',
-    slug: ''
-  }
 
   const createStreamForTest = async (
     streamOwner: BasicTestUser,
@@ -53,8 +46,7 @@ describe('Blobs integration @blobstorage', () => {
   ) => {
     const stream: Partial<BasicTestStream> = {
       name: faker.company.name(),
-      isPublic,
-      workspaceId: workspace.id
+      isPublic
     }
     await createTestStream(stream, streamOwner)
     return stream.id
@@ -64,9 +56,6 @@ describe('Blobs integration @blobstorage', () => {
     ;({ app } = await beforeEachContext())
     user = await createRandomUser()
     await waitForRegionUser(user.id)
-    await createTestWorkspace(workspace, user, {
-      regionKey: getMainTestRegionKeyIfMultiRegion()
-    })
     ;({ token } = await createToken({
       userId: user.id,
       name: 'test token',

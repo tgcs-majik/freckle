@@ -54,8 +54,6 @@ import { getUserFactory } from '@/modules/core/repositories/users'
 import { createObjectFactory } from '@/modules/core/services/objects/management'
 import { authorizeResolver } from '@/modules/shared'
 import { Roles } from '@speckle/shared'
-import { getDefaultRegionFactory } from '@/modules/workspaces/repositories/regions'
-import { getDb } from '@/modules/multiregion/utils/dbSelector'
 import { createNewProjectFactory } from '@/modules/core/services/projects'
 import {
   storeProjectFactory,
@@ -108,8 +106,7 @@ const command: CommandModule<
     }
   },
   handler: async (argv) => {
-    let projectDb = db
-    let regionKey: string | undefined = undefined
+    const projectDb = db
 
     if (argv.workspaceId) {
       await authorizeResolver(
@@ -118,11 +115,6 @@ const command: CommandModule<
         Roles.Workspace.Member,
         null
       )
-      const workspaceDefaultRegion = await getDefaultRegionFactory({ db })({
-        workspaceId: argv.workspaceId
-      })
-      regionKey = workspaceDefaultRegion?.key
-      projectDb = await getDb({ regionKey })
     }
 
     const getStream = getStreamFactory({ db: projectDb })
@@ -229,7 +221,7 @@ const command: CommandModule<
         eventEmit: getEventBus().emit
       })
     })
-    await downloadProject({ ...argv, regionKey }, { logger })
+    await downloadProject(argv, { logger })
   }
 }
 

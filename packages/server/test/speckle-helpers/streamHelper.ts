@@ -55,11 +55,8 @@ import { inviteUsersToProjectFactory } from '@/modules/serverinvites/services/pr
 import { authorizeResolver } from '@/modules/shared'
 import type { Nullable } from '@/modules/shared/helpers/typeHelper'
 import { getEventBus } from '@/modules/shared/services/eventBus'
-import { getDefaultRegionFactory } from '@/modules/workspaces/repositories/regions'
-import { createWorkspaceProjectFactory } from '@/modules/workspaces/services/projects'
 import type { BasicTestUser } from '@/test/authHelper'
 import { ProjectVisibility } from '@/modules/core/graph/generated/graphql'
-import { faker } from '@faker-js/faker'
 import type { StreamRoles } from '@speckle/shared'
 import { ensureError, Roles } from '@speckle/shared'
 import { omit } from 'lodash-es'
@@ -208,36 +205,17 @@ export async function createTestStream<S extends Partial<BasicTestStream>>(
   streamObj: S,
   owner: BasicTestUser
 ): Promise<BasicTestStream> {
-  let id: string
-
   const visibility = streamObj.isPublic
     ? ProjectVisibility.Public
     : (streamObj.visibility
         ? mapDbToGqlProjectVisibility(streamObj.visibility)
         : undefined) || ProjectVisibility.Private
 
-  if (streamObj.workspaceId) {
-    const createWorkspaceProject = createWorkspaceProjectFactory({
-      getDefaultRegion: getDefaultRegionFactory({ db })
-    })
-    const newProject = await createWorkspaceProject({
-      input: {
-        name: streamObj.name || faker.commerce.productName(),
-        description: streamObj.description,
-        visibility,
-        workspaceId: streamObj.workspaceId
-      },
-      ownerId: owner.id
-    })
-
-    id = newProject.id
-  } else {
-    id = await createStream({
-      ...omit(streamObj, ['id', 'ownerId', 'visibility']),
-      isPublic: visibility === ProjectVisibility.Public,
-      ownerId: owner.id
-    })
-  }
+  const id = await createStream({
+    ...omit(streamObj, ['id', 'ownerId', 'visibility']),
+    isPublic: visibility === ProjectVisibility.Public,
+    ownerId: owner.id
+  })
 
   streamObj.id = id
   streamObj.ownerId = owner.id

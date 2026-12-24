@@ -1,6 +1,5 @@
 import { orderByWeight } from '@/modules/shared/domain/rolesAndScopes/logic'
 import coreUserRoles from '@/modules/core/roles'
-import { workspaceRoles } from '@/modules/workspaces/roles'
 import { Roles } from '@speckle/shared'
 import { expect } from 'chai'
 
@@ -19,13 +18,5 @@ describe('orderByWeight', () => {
       coreUserRoles
     )
     expect(result[0].name).to.equal(Roles.Stream.Owner)
-  })
-
-  it('should return the highest weighted workspace role first', () => {
-    const result = orderByWeight(
-      [Roles.Workspace.Guest, Roles.Workspace.Member, Roles.Workspace.Admin],
-      workspaceRoles
-    )
-    expect(result[0].name).to.equal(Roles.Workspace.Admin)
   })
 })

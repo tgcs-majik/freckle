@@ -4,15 +4,12 @@ import {
   createRandomEmail,
   createRandomPassword
 } from '@/modules/core/helpers/testHelpers'
-import type { BasicTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
-import { createTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
 import type { BasicTestUser } from '@/test/authHelper'
 import { createTestUser } from '@/test/authHelper'
 import {
   CreateEmbedTokenDocument,
   GetActiveUserDocument,
-  GetProjectDocument,
-  GetWorkspaceDocument
+  GetProjectDocument
 } from '@/modules/core/graph/generated/graphql'
 import type { TestApolloServer } from '@/test/graphqlHelper'
 import { createTestContext, testApolloServer } from '@/test/graphqlHelper'
@@ -27,13 +24,6 @@ describe('Embed tokens', () => {
     name: 'John Speckle',
     email: createRandomEmail(),
     password: createRandomPassword()
-  }
-
-  const workspace: BasicTestWorkspace = {
-    id: '',
-    ownerId: '',
-    name: 'My Workspace',
-    slug: ''
   }
 
   const projectA: BasicTestStream = {
@@ -51,11 +41,6 @@ describe('Embed tokens', () => {
 
   before(async () => {
     await createTestUser(adminUser)
-
-    await createTestWorkspace(workspace, adminUser)
-
-    projectA.workspaceId = workspace.id
-    projectB.workspaceId = workspace.id
 
     await createTestStream(projectA, adminUser)
     await createTestStream(projectB, adminUser)
@@ -105,13 +90,6 @@ describe('Embed tokens', () => {
 
   it('cannot access source user profile', async () => {
     const res = await apollo.execute(GetActiveUserDocument, {})
-    expect(res).to.haveGraphQLErrors()
-  })
-
-  it('cannot access workspace data', async () => {
-    const res = await apollo.execute(GetWorkspaceDocument, {
-      workspaceId: workspace.id
-    })
     expect(res).to.haveGraphQLErrors()
   })
 })

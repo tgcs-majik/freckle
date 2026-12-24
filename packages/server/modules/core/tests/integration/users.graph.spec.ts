@@ -1,17 +1,11 @@
 import { ProjectRecordVisibility } from '@/modules/core/helpers/types'
-import { getFeatureFlags } from '@/modules/shared/helpers/envHelper'
-import type { BasicTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
-import {
-  assignToWorkspaces,
-  createTestWorkspace
-} from '@/modules/workspaces/tests/helpers/creation'
 import type { BasicTestUser } from '@/test/authHelper'
 import { createTestUser, createTestUsers } from '@/test/authHelper'
 import type { UsersRetrievalInput } from '@/modules/core/graph/generated/graphql'
 import { UsersRetrievalDocument } from '@/modules/core/graph/generated/graphql'
 import type { ExecuteOperationOptions, TestApolloServer } from '@/test/graphqlHelper'
 import { testApolloServer } from '@/test/graphqlHelper'
-import { beforeEachContext, getMainTestRegionKeyIfMultiRegion } from '@/test/hooks'
+import { beforeEachContext } from '@/test/hooks'
 import { waitForRegionUsers } from '@/test/speckle-helpers/regions'
 import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import {
@@ -21,8 +15,6 @@ import {
 } from '@/test/speckle-helpers/streamHelper'
 import { Roles } from '@speckle/shared'
 import { expect } from 'chai'
-
-const { FF_WORKSPACES_MODULE_ENABLED } = getFeatureFlags()
 
 describe('Users @graphql', () => {
   let me: BasicTestUser = {
@@ -42,11 +34,8 @@ describe('Users @graphql', () => {
   describe('search', () => {
     const RANDOMIZED_USER_COUNT = 20
     const BASIC_COLLABORATOR_PROJECT_USER_COUNT = Math.floor(RANDOMIZED_USER_COUNT / 2)
-    const WORKSPACE_COLLABORATOR_USER_COUNT =
+    const OTHER_PROJECT_USER_COUNT =
       RANDOMIZED_USER_COUNT - BASIC_COLLABORATOR_PROJECT_USER_COUNT
-    const WORKSPACE_GUEST_USER_COUNT = FF_WORKSPACES_MODULE_ENABLED
-      ? Math.floor(WORKSPACE_COLLABORATOR_USER_COUNT / 3)
-      : 0
 
     const firstSpecificUser: BasicTestUser = {
       name: 'first specific user',
@@ -60,22 +49,15 @@ describe('Users @graphql', () => {
     }
     let randomizedUsers: BasicTestUser[]
 
-    const myWorkspace: BasicTestWorkspace = {
-      name: 'My Workspace #1',
+    const myOtherCollaboratorProject: BasicTestStream = {
+      name: 'My Other Collaborator Project #1',
       ownerId: '',
       id: '',
-      slug: ''
+      visibility: ProjectRecordVisibility.Private
     }
 
-    const myWorkspaceCollaboratorProject: BasicTestStream = {
-      name: 'My Workspace Collaborator Project #1',
-      ownerId: '',
-      id: '',
-      visibility: ProjectRecordVisibility.Workspace
-    }
-
-    const myPrivateWorkspaceCollaboratorProject: BasicTestStream = {
-      name: 'My Private Workspace Collaborator Project #1',
+    const mySingleCollaboratorProject: BasicTestStream = {
+      name: 'My Single Collaborator Project #1',
       ownerId: '',
       id: '',
       visibility: ProjectRecordVisibility.Private
@@ -97,10 +79,8 @@ describe('Users @graphql', () => {
 
     const getBasicRandomizedUsers = () =>
       randomizedUsers.filter((u) => u.name.includes('Basic'))
-    const getWorkspaceRandomizedUsers = () =>
-      randomizedUsers.filter((u) => u.name.includes('Workspace'))
-    const getWorkspaceNonGuestRandomizedUsers = () =>
-      getWorkspaceRandomizedUsers().filter((u) => !u.name.includes('Guest'))
+    const getOtherRandomizedUsers = () =>
+      randomizedUsers.filter((u) => u.name.includes('Other'))
 
     const search = (input: UsersRetrievalInput, options?: ExecuteOperationOptions) =>
       apollo.execute(UsersRetrievalDocument, { input }, options)
@@ -108,38 +88,27 @@ describe('Users @graphql', () => {
     before(async () => {
       await Promise.all([
         createTestStream(myBasicCollaboratorProject, me),
-        createTestStream(myNoCollaboratorProject, me),
-        createTestWorkspace(myWorkspace, me, {
-          regionKey: getMainTestRegionKeyIfMultiRegion()
-        })
+        createTestStream(myNoCollaboratorProject, me)
       ])
 
-      myWorkspaceCollaboratorProject.workspaceId = myWorkspace.id
-      myPrivateWorkspaceCollaboratorProject.workspaceId = myWorkspace.id
       await createTestStreams([
-        [myWorkspaceCollaboratorProject, me],
-        [myPrivateWorkspaceCollaboratorProject, me]
+        [myOtherCollaboratorProject, me],
+        [mySingleCollaboratorProject, me]
       ])
 
       // Seed in users
       let remainingBasicProjectCollaborators = BASIC_COLLABORATOR_PROJECT_USER_COUNT
-      let remainingWorkspaceGuests = WORKSPACE_GUEST_USER_COUNT
 
       randomizedUsers = await createTestUsers({
         count: RANDOMIZED_USER_COUNT,
         mapper: ({ user, idx }) => {
           const isBasicProjectCollaborator = remainingBasicProjectCollaborators-- > 0
-          const isWorkspaceGuest = !isBasicProjectCollaborator
-            ? remainingWorkspaceGuests-- > 0
-            : false
 
           return {
             ...user,
-            name: `Randomized ${
-              isBasicProjectCollaborator
-                ? 'Basic'
-                : 'Workspace ' + (isWorkspaceGuest ? 'Guest' : 'Member')
-            } User #${idx + 1}`
+            name: `Randomized ${isBasicProjectCollaborator ? 'Basic' : 'Other'} User #${
+              idx + 1
+            }`
           }
         },
         serial: true
@@ -151,7 +120,7 @@ describe('Users @graphql', () => {
         serial: true
       })
 
-      // Assign to projects & workspaces
+      // Assign to projects
       const basicProjectCollaborators = [
         ...randomizedUsers.slice(0, BASIC_COLLABORATOR_PROJECT_USER_COUNT),
         firstSpecificUser
@@ -160,34 +129,17 @@ describe('Users @graphql', () => {
         owner: me
       })
 
-      const workspaceCollaborators = [
-        ...randomizedUsers.slice(BASIC_COLLABORATOR_PROJECT_USER_COUNT).map((u) => {
-          const isGuest = u.name.includes('Guest')
-          const role = isGuest ? Roles.Workspace.Guest : Roles.Workspace.Member
-
-          return { user: u, role }
-        }),
-        { user: secondSpecificUser, role: Roles.Workspace.Member }
+      const otherProjectCollaborators = [
+        ...randomizedUsers.slice(BASIC_COLLABORATOR_PROJECT_USER_COUNT),
+        secondSpecificUser
       ]
+      await addAllToStream(myOtherCollaboratorProject, otherProjectCollaborators, {
+        owner: me
+      })
 
-      // Assign to workspaces (or attach to other project)
-      if (FF_WORKSPACES_MODULE_ENABLED) {
-        await assignToWorkspaces(
-          workspaceCollaborators.map(({ user, role }) => [myWorkspace, user, role])
-        )
-      } else {
-        await addAllToStream(
-          myWorkspaceCollaboratorProject,
-          workspaceCollaborators.map(({ user }) => user),
-          {
-            owner: me
-          }
-        )
-      }
-
-      // Add specific user to myPrivateWorkspaceCollaboratorProject
+      // Add specific user to mySingleCollaboratorProject
       await addAllToStream(
-        myPrivateWorkspaceCollaboratorProject,
+        mySingleCollaboratorProject,
         [{ user: secondSpecificUser, role: Roles.Stream.Reviewer }],
         {
           owner: me
@@ -264,37 +216,36 @@ describe('Users @graphql', () => {
       ])
     })
 
-    it('works with a workspace visibility projectId from a workspace', async () => {
+    it('only finds the collaborators of the private projectId that is set', async () => {
       const res = await search(
         {
           query: 'user',
-          projectId: myWorkspaceCollaboratorProject.id,
+          projectId: myOtherCollaboratorProject.id,
           limit: 100
         },
         { assertNoErrors: true }
       )
 
-      // workspace visibility, so: find all members (implicit access) - guests cause none have explicit access + 1 explicit access user
       expect(res.data?.users.items || []).to.have.lengthOf(
-        WORKSPACE_COLLABORATOR_USER_COUNT - WORKSPACE_GUEST_USER_COUNT + 1 // +1 for the secondSpecificUser
+        OTHER_PROJECT_USER_COUNT + 1 // +1 for the secondSpecificUser
       )
       expect((res.data?.users.items || []).map((u) => u.id)).to.have.members([
-        ...getWorkspaceNonGuestRandomizedUsers().map((u) => u.id),
+        ...getOtherRandomizedUsers().map((u) => u.id),
         secondSpecificUser.id
       ])
     })
 
-    it('works with a private visibility projectId from a workspace', async () => {
+    it('works with a projectId that has a single collaborator', async () => {
       const res = await search(
         {
           query: 'user',
-          projectId: myPrivateWorkspaceCollaboratorProject.id,
+          projectId: mySingleCollaboratorProject.id,
           limit: 100
         },
         { assertNoErrors: true }
       )
 
-      // private visibility, so: only 1 explicit access user
+      // only 1 explicit access user
       expect(res.data?.users.items || []).to.have.lengthOf(1)
       expect((res.data?.users.items || []).map((u) => u.id)).to.deep.equal([
         secondSpecificUser.id
