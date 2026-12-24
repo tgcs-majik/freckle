@@ -103,14 +103,8 @@ test('every Node image in a Dockerfile is the one pinned image for its role', ()
   }
 })
 
-test('a Dockerfile that installs Node from a package repository takes the .nvmrc major', () => {
-  const setupScripts = linesMatching(dockerfiles, /nodesource\.com\/setup_/)
-  assert.ok(setupScripts.length > 0)
-  assert.deepEqual(
-    setupScripts.filter((line) => !line.includes(`/setup_${major}.x`)),
-    []
-  )
-  assert.deepEqual(linesMatching(dockerfiles, /\bnodejs=/), [])
+test('no Dockerfile installs Node from a package repository', () => {
+  assert.deepEqual(linesMatching(dockerfiles, /nodesource\.com|\bnodejs=/), [])
 })
 
 test('workflows read the Node version from .nvmrc', () => {

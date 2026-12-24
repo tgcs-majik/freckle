@@ -27,7 +27,7 @@ is checked against it:
 | GitHub workflows               | `node-version-file: .nvmrc`                                                                                     |
 | `engines.node` in each package | `^<major>.0.0`, checked                                                                                         |
 | Dockerfiles                    | the build arguments `NODE_IMAGE` and `NODE_DISTROLESS_IMAGE`, pinned by digest, the same in every file, checked |
-| `packages/fileimport-service`  | installs Node from the NodeSource repository for the major version, checked                                     |
+| `packages/fileimport-service`  | copies the `node` binary from `NODE_IMAGE` into its .NET image, checked                                         |
 | Dev container                  | the `typescript-node` image for the major version, checked                                                      |
 
 "Checked" means that `yarn test:repo` fails when the place disagrees with `.nvmrc`. The check

@@ -1,4 +1,9 @@
 ARG NODE_ENV=production
+ARG NODE_IMAGE=node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
+
+# Only the node binary is taken from this image
+# hadolint ignore=DL3006
+FROM ${NODE_IMAGE} AS node-binary
 
 FROM mcr.microsoft.com/dotnet/sdk:8.0-noble@sha256:59d7b5f3bff2318735c6f2dd95bb6a05908665f72dd25bfaf934ba78b3c4eae9 AS dotnet-build-stage
 WORKDIR /app
@@ -19,21 +24,18 @@ RUN apt-get update -y \
      --no-install-recommends \
      ca-certificates \
      curl \
-     gosu \
+     libatomic1 \
     && curl -L -o speckleifc.tar.gz https://github.com/specklesystems/speckleifc/archive/refs/tags/v${SPECKLE_IFC_VERSION}.tar.gz \
     && mkdir speckleifc \
     && tar --strip-components=1 -C speckleifc -xzf speckleifc.tar.gz speckleifc-${SPECKLE_IFC_VERSION} \
     && rm speckleifc.tar.gz \
     && curl -fsSL https://github.com/krallin/tini/releases/download/${TINI_VERSION}/tini -o /usr/bin/tini \
     && chmod +x /usr/bin/tini \
-    && curl -fsSL https://deb.nodesource.com/setup_26.x -o nodesource_setup.sh \
-    && gosu root:root bash nodesource_setup.sh \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y \
-     --no-install-recommends \
-     nodejs \
     && DEBIAN_FRONTEND=noninteractive apt-get remove curl -y \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/*
+
+COPY --link --from=node-binary /usr/local/bin/node /usr/bin/node
 
 # download yarn dependencies for building shared libraries
 COPY .yarnrc.yml .
