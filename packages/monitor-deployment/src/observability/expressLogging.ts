@@ -1,5 +1,6 @@
 import { REQUEST_ID_HEADER } from '@/domain/const.js'
 import { logger } from '@/observability/logging.js'
+import { parseQueryParameters } from '@speckle/shared'
 import { randomUUID } from 'crypto'
 import type { Request } from 'express'
 import type { IncomingHttpHeaders, IncomingMessage } from 'http'
@@ -58,19 +59,8 @@ const getRequestPath = (req: IncomingMessage | Request) => {
   return path?.length ? path : null
 }
 
-export const getRequestParameters = (req: IncomingMessage | Request) => {
-  const maybeUrl = get(req, 'originalUrl') || get(req, 'url') || ''
-  // Only the query is read, so the base only has to make a relative url parseable
-  const { searchParams } = new URL(maybeUrl, 'http://localhost')
-
-  // A parameter that is given more than once becomes an array of its values
-  const parameters: Record<string, string | string[]> = {}
-  for (const key of new Set(searchParams.keys())) {
-    const values = searchParams.getAll(key)
-    parameters[key] = values.length > 1 ? values : values[0]
-  }
-  return parameters
-}
+export const getRequestParameters = (req: IncomingMessage | Request) =>
+  parseQueryParameters(get(req, 'originalUrl') || get(req, 'url') || '')
 
 const sanitizeHeaders = (headers: Record<string, unknown>) =>
   Object.fromEntries(

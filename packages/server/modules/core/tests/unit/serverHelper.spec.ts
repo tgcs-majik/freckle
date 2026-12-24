@@ -40,6 +40,10 @@ describe('getRequestParameters @core', () => {
     expect(getRequestParameters(request(''))).to.deep.equal({})
   })
 
+  it('reads the query of a request target that is not a valid url', () => {
+    expect(getRequestParameters(request('///?a=1'))).to.deep.equal({ a: '1' })
+  })
+
   it('does not use an API that Node has deprecated', () => {
     // Node prints a deprecation only once per process, so this needs a process of its own
     const result = spawnSync(
@@ -50,10 +54,15 @@ describe('getRequestParameters @core', () => {
         '--eval',
         "import('@/modules/core/helpers/server').then((m) => console.log(JSON.stringify(m.getRequestParameters({ url: '/x?a=1' }))))"
       ],
-      { cwd: packageRoot, env: { ...process.env, TSX: 'true' }, encoding: 'utf8' }
+      {
+        cwd: packageRoot,
+        // The last two are emptied so that nothing inherited can silence a warning
+        env: { ...process.env, TSX: 'true', NODE_OPTIONS: '', NODE_NO_WARNINGS: '' },
+        encoding: 'utf8'
+      }
     )
 
     expect(result.stdout.trim()).to.equal('{"a":"1"}')
-    expect(result.stderr).to.not.include('DEP0169')
+    expect(result.stderr).to.not.include('DeprecationWarning')
   })
 })

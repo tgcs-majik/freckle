@@ -28,4 +28,8 @@ describe('getRequestParameters', () => {
     expect(getRequestParameters(request('/x'))).toEqual({})
     expect(getRequestParameters(request(''))).toEqual({})
   })
+
+  it('reads the query of a request target that is not a valid url', () => {
+    expect(getRequestParameters(request('///?a=1'))).toEqual({ a: '1' })
+  })
 })
