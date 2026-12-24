@@ -26,6 +26,9 @@ RUN apt-get update && \
   apt-get clean && \
   rm -rf /var/lib/apt/lists/*
 
+# The Node image has no Yarn. This one hands over to the release that a repository pins
+RUN npm install --global yarn@1.22.22
+
 ENV PUPPETEER_EXECUTABLE_PATH=/usr/bin/chromium
 
 # Create app directory

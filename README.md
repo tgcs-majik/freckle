@@ -60,7 +60,7 @@ We're using yarn and its workspaces functionalities to manage the monorepo.
 Make sure you are using the [Node](https://nodejs.org/en) version in `.nvmrc` (see [docs/node.md](docs/node.md)).
 To get started, run:
 
-1. `npm install --global yarn`
+1. `npm install --global yarn@1.22.22`
 1. `yarn`
 1. `yarn build:public`
 1. `yarn build`
