@@ -41,6 +41,7 @@
     "cm": "cz",
     "eslint:inspect": "eslint-config-inspector",
     "eslint:projectwide": "node ./utils/eslint-projectwide.mjs",
+    "test:repo": "node --test --test-force-exit \"tests/repo/*.test.mjs\"",
     "helm:jsonschema:generate": "./utils/helm/update-schema-json.sh",
     "npkill": "npkill"
   },
@@ -94,6 +95,7 @@
     "typescript": "^5.7.3",
     "typescript-eslint": "^8.20.0",
     "wait-on": ">=7.2.0",
+    "yauzl": "^3.4.0",
     "vitest": "^3.0.7",
     "@types/node": "22.16.2",
     "bull-board/express": "^4.20.0",
