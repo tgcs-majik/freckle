@@ -6,7 +6,6 @@ import type { IncomingHttpHeaders, IncomingMessage } from 'http'
 import { get } from 'lodash-es'
 import { pinoHttp } from 'pino-http'
 import pino from 'pino'
-import { parse } from 'url'
 
 function determineRequestId(headers: IncomingHttpHeaders, uuidGenerator = randomUUID) {
   const idHeader = headers[REQUEST_ID_HEADER]
@@ -59,10 +58,18 @@ const getRequestPath = (req: IncomingMessage | Request) => {
   return path?.length ? path : null
 }
 
-const getRequestParameters = (req: IncomingMessage | Request) => {
+export const getRequestParameters = (req: IncomingMessage | Request) => {
   const maybeUrl = get(req, 'originalUrl') || get(req, 'url') || ''
-  const url = parse(maybeUrl, true)
-  return url.query || {}
+  // Only the query is read, so the base only has to make a relative url parseable
+  const { searchParams } = new URL(maybeUrl, 'http://localhost')
+
+  // A parameter that is given more than once becomes an array of its values
+  const parameters: Record<string, string | string[]> = {}
+  for (const key of new Set(searchParams.keys())) {
+    const values = searchParams.getAll(key)
+    parameters[key] = values.length > 1 ? values : values[0]
+  }
+  return parameters
 }
 
 const sanitizeHeaders = (headers: Record<string, unknown>) =>
