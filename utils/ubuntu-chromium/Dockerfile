@@ -1,5 +1,6 @@
 ARG NODE_IMAGE=node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
+# hadolint ignore=DL3006
 FROM ${NODE_IMAGE}
 
 RUN apt-get update && \

@@ -2,6 +2,7 @@ ARG NODE_ENV=production
 ARG NODE_IMAGE=node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 
 # NOTE: Docker context should be set to git root directory, to include the viewer
+# hadolint ignore=DL3006
 FROM ${NODE_IMAGE} AS build-stage
 
 # Consume the ARG from the global scope
@@ -36,7 +37,7 @@ COPY packages/preview-service ./packages/preview-service/
 RUN yarn workspaces foreach -Wt run build
 
 # google-chrome-stable is only available for amd64 so we have to fix the platform
-# hadolint ignore=DL3029
+# hadolint ignore=DL3006,DL3029
 FROM --platform=linux/amd64 ${NODE_IMAGE} AS node
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]

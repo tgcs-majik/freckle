@@ -2,6 +2,7 @@ ARG NODE_ENV=production
 ARG NODE_IMAGE=node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 ARG NODE_DISTROLESS_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
 
+# hadolint ignore=DL3006
 FROM ${NODE_IMAGE} AS build-stage
 
 WORKDIR /speckle-server
@@ -65,6 +66,7 @@ ENV HYDRATION_MISMATCH_REPORTING=false
 # hadolint ignore=DL3059
 RUN yarn workspaces foreach --include "packages/frontend-2" -Wt run build
 
+# hadolint ignore=DL3006
 FROM ${NODE_DISTROLESS_IMAGE} AS production-stage
 ENV PORT=8080
 

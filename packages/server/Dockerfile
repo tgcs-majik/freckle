@@ -2,6 +2,7 @@ ARG NODE_ENV=production
 ARG NODE_IMAGE=node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
 ARG NODE_DISTROLESS_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
 
+# hadolint ignore=DL3006
 FROM ${NODE_IMAGE} AS build-stage
 
 WORKDIR /speckle-server
@@ -45,6 +46,7 @@ RUN yarn workspaces foreach -Wt run build
 
 # install only production dependencies
 # we need a clean environment, free of build dependencies
+# hadolint ignore=DL3006
 FROM ${NODE_IMAGE} AS dependency-stage
 
 WORKDIR /speckle-server
@@ -65,6 +67,7 @@ ENV NODE_ENV=${NODE_ENV}
 RUN ln -s /speckle-server/.yarn/releases/yarn-*.cjs /usr/local/bin/yarn \
     && PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus --production
 
+# hadolint ignore=DL3006
 FROM ${NODE_DISTROLESS_IMAGE} AS production-stage
 
 COPY --link --from=build-stage /usr/bin/tini /usr/bin/tini
