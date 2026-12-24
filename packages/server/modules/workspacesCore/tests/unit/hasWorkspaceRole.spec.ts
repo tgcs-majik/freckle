@@ -15,7 +15,8 @@ const workspace = {
   open: 'open',
   adminOnly: 'for admins',
   memberOnly: 'for members',
-  guestOnly: 'for guests'
+  guestOnly: 'for guests',
+  adminOnlyDefaultResolved: 'for admins too'
 }
 
 const buildSchema = (authorizeResolver: AuthorizeResolver, resolved: string[]) => {
@@ -37,6 +38,12 @@ const buildSchema = (authorizeResolver: AuthorizeResolver, resolved: string[]) =
             adminOnly: String @hasWorkspaceRole(role: ADMIN)
             memberOnly: String @hasWorkspaceRole(role: MEMBER)
             guestOnly: String @hasWorkspaceRole(role: GUEST)
+            adminOnlyDefaultResolved: String @hasWorkspaceRole(role: ADMIN)
+            memberOnlyWithArgs(name: String!): String @hasWorkspaceRole(role: MEMBER)
+          }
+
+          type WorkspaceProjectMutations {
+            updateRole: String @hasWorkspaceRole(role: MEMBER)
           }
 
           type Project {
@@ -48,6 +55,7 @@ const buildSchema = (authorizeResolver: AuthorizeResolver, resolved: string[]) =
             workspace: Workspace
             workspaceWithoutId: Workspace
             project: Project
+            workspaceProjectMutations: WorkspaceProjectMutations
             notAWorkspaceField: String @hasWorkspaceRole(role: ADMIN)
             invitedAs(role: WorkspaceRole!): WorkspaceRole!
           }
@@ -57,12 +65,15 @@ const buildSchema = (authorizeResolver: AuthorizeResolver, resolved: string[]) =
         Workspace: {
           adminOnly: recorded('adminOnly'),
           memberOnly: recorded('memberOnly'),
-          guestOnly: recorded('guestOnly')
+          guestOnly: recorded('guestOnly'),
+          memberOnlyWithArgs: (_parent: unknown, args: { name: string }) =>
+            `for members asking for ${args.name}`
         },
         Query: {
           workspace: () => workspace,
           workspaceWithoutId: () => ({ ...workspace, id: undefined }),
           project: () => ({ id: 'project-1', adminOnly: 'project field' }),
+          workspaceProjectMutations: () => ({ updateRole: 'role updated' }),
           notAWorkspaceField: () => 'not a workspace field',
           invitedAs: (_parent: unknown, args: { role: string }) => args.role
         }
@@ -113,6 +124,57 @@ describe('@hasWorkspaceRole directive', () => {
       ])
       expect(resolved).to.deep.equal([field])
     })
+  })
+
+  it('checks every guarded field of one request with its own role', async () => {
+    const { result, calls, resolved } = await run({
+      query: '{ workspace { adminOnly guestOnly } }',
+      userId: 'user-1'
+    })
+
+    expect(result.errors).to.be.undefined
+    expect(calls).to.have.deep.members([
+      ['user-1', 'workspace-1', Roles.Workspace.Admin, resourceAccessRules],
+      ['user-1', 'workspace-1', Roles.Workspace.Guest, resourceAccessRules]
+    ])
+    expect(resolved).to.have.members(['adminOnly', 'guestOnly'])
+  })
+
+  it('passes the field arguments on to the resolver', async () => {
+    const { result, calls } = await run({
+      query: '{ workspace { memberOnlyWithArgs(name: "sso") } }',
+      userId: 'user-1'
+    })
+
+    expect(result.errors).to.be.undefined
+    expect(result.data).to.deep.equal({
+      workspace: { memberOnlyWithArgs: 'for members asking for sso' }
+    })
+    expect(calls).to.deep.equal([
+      ['user-1', 'workspace-1', Roles.Workspace.Member, resourceAccessRules]
+    ])
+  })
+
+  it('guards a field that has no resolver of its own', async () => {
+    const allowed = await run({
+      query: '{ workspace { adminOnlyDefaultResolved } }',
+      userId: 'user-1'
+    })
+
+    expect(allowed.result.errors).to.be.undefined
+    expect(allowed.result.data).to.deep.equal({
+      workspace: { adminOnlyDefaultResolved: 'for admins too' }
+    })
+    expect(allowed.calls).to.deep.equal([
+      ['user-1', 'workspace-1', Roles.Workspace.Admin, resourceAccessRules]
+    ])
+
+    const refused = await run({ query: '{ workspace { adminOnlyDefaultResolved } }' })
+
+    expect(refused.result.data).to.deep.equal({
+      workspace: { adminOnlyDefaultResolved: null }
+    })
+    expect(refused.result.errors).to.have.length(1)
   })
 
   it('does not resolve the field when the role check fails', async () => {
@@ -177,6 +239,18 @@ describe('@hasWorkspaceRole directive', () => {
 
     expect(result.errors).to.be.undefined
     expect(result.data).to.deep.equal({ project: { adminOnly: 'project field' } })
+    expect(calls).to.deep.equal([])
+  })
+
+  it('runs no check on a type whose name only starts with Workspace', async () => {
+    const { result, calls } = await run({
+      query: '{ workspaceProjectMutations { updateRole } }'
+    })
+
+    expect(result.errors).to.be.undefined
+    expect(result.data).to.deep.equal({
+      workspaceProjectMutations: { updateRole: 'role updated' }
+    })
     expect(calls).to.deep.equal([])
   })
 

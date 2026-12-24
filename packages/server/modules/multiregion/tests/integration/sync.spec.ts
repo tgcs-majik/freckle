@@ -26,7 +26,7 @@ import {
 } from '@/modules/core/repositories/projects'
 
 isMultiRegionTestMode()
-  ? describe('Testing mechanism to solve user cross region inconsistencies @multiregion', () => {
+  ? describe('Testing mechanism to solve user or project cross region inconsistencies @multiregion', () => {
       const mainDb = db
       let region1Db: Knex
       let region2Db: Knex
