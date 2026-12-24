@@ -42,6 +42,7 @@
     "eslint:inspect": "eslint-config-inspector",
     "eslint:projectwide": "node ./utils/eslint-projectwide.mjs",
     "test:repo": "node --test --test-force-exit \"tests/repo/*.test.mjs\"",
+    "test:images": "node --test \"tests/images/*.test.mjs\"",
     "helm:jsonschema:generate": "./utils/helm/update-schema-json.sh",
     "npkill": "npkill"
   },
@@ -69,6 +70,7 @@
     "ts-node": "^10.9.1",
     "tsconfig-paths": "^4.0.0",
     "vitest": "^3.0.7",
+    "yaml": "^2.8.0",
     "zx": "^8.1.2"
   },
   "resolutions": {

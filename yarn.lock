@@ -32829,6 +32829,7 @@ __metadata:
     ts-node: "npm:^10.9.1"
     tsconfig-paths: "npm:^4.0.0"
     vitest: "npm:^3.0.7"
+    yaml: "npm:^2.8.0"
     zx: "npm:^8.1.2"
   languageName: unknown
   linkType: soft
