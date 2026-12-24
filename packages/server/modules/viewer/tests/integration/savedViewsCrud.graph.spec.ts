@@ -1,11 +1,5 @@
-import type {
-  CanCreateSavedViewQueryVariables,
-  CreateSavedViewGroupMutationVariables
-} from '@/modules/core/graph/generated/graphql'
-import {
-  CanCreateSavedViewDocument,
-  CreateSavedViewGroupDocument
-} from '@/modules/core/graph/generated/graphql'
+import type { CreateSavedViewGroupMutationVariables } from '@/modules/core/graph/generated/graphql'
+import { CreateSavedViewGroupDocument } from '@/modules/core/graph/generated/graphql'
 import {
   buildBasicTestModel,
   buildBasicTestProject
@@ -23,14 +17,13 @@ import type { BasicTestBranch } from '@/test/speckle-helpers/branchHelper'
 import { createTestBranch } from '@/test/speckle-helpers/branchHelper'
 import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { createTestStream } from '@/test/speckle-helpers/streamHelper'
-import { WorkspaceNoAccessError } from '@speckle/shared/authz'
 import * as ViewerRoute from '@speckle/shared/viewer/route'
 import * as ViewerState from '@speckle/shared/viewer/state'
 import { expect } from 'chai'
 import { merge } from 'lodash-es'
 import type { PartialDeep } from 'type-fest'
 
-const { FF_WORKSPACES_MODULE_ENABLED, FF_SAVED_VIEWS_ENABLED } = getFeatureFlags()
+const { FF_SAVED_VIEWS_ENABLED } = getFeatureFlags()
 
 const fakeViewerState = (overrides?: PartialDeep<ViewerState.SerializedViewerState>) =>
   merge(
@@ -55,7 +48,6 @@ const fakeViewerState = (overrides?: PartialDeep<ViewerState.SerializedViewerSta
 ;(FF_SAVED_VIEWS_ENABLED ? describe : describe.skip)('Saved Views GraphQL CRUD', () => {
   let me: BasicTestUser
   let myProject: BasicTestStream
-  let myLackingProject: BasicTestStream
   let myModel1: BasicTestBranch
 
   let apollo: TestApolloServer
@@ -68,11 +60,6 @@ const fakeViewerState = (overrides?: PartialDeep<ViewerState.SerializedViewerSta
     options?: ExecuteOperationOptions
   ) => apollo.execute(CreateSavedViewGroupDocument, input, options)
 
-  const canCreateSavedView = (
-    input: CanCreateSavedViewQueryVariables,
-    options?: ExecuteOperationOptions
-  ) => apollo.execute(CanCreateSavedViewDocument, input, options)
-
   const model1ResourceIds = () => ViewerRoute.resourceBuilder().addModel(myModel1.id)
 
   before(async () => {
@@ -81,18 +68,7 @@ const fakeViewerState = (overrides?: PartialDeep<ViewerState.SerializedViewerSta
     ])
     me = userCreate[0]
 
-    const projectCreate = await Promise.all([
-      createTestStream(
-        buildBasicTestProject({
-          // non-workspaced project
-          workspaceId: undefined
-        }),
-        me
-      ),
-      createTestStream(buildBasicTestProject(), me)
-    ])
-    myLackingProject = projectCreate[0]
-    myProject = projectCreate[1]
+    myProject = await createTestStream(buildBasicTestProject(), me)
 
     const modelCreate = await Promise.all([
       createTestBranch({
@@ -106,59 +82,41 @@ const fakeViewerState = (overrides?: PartialDeep<ViewerState.SerializedViewerSta
     apollo = await testApolloServer({ authUserId: me.id })
   })
 
-  if (FF_WORKSPACES_MODULE_ENABLED) {
-    describe('creation', () => {
-      describe('auth policy checks', () => {
-        it('should support dedicated auth policy check', async () => {
-          const res = await canCreateSavedView({
-            projectId: myLackingProject.id
-          })
+  it('should not allowing creating a group if workspaces are disabled', async () => {
+    const resourceIds = model1ResourceIds()
+    const resourceIdString = resourceIds.toString()
 
-          expect(res).to.not.haveGraphQLErrors()
-
-          const data = res.data?.project.permissions.canCreateSavedView
-          expect(data?.authorized).to.be.false
-          expect(data?.code).to.equal(WorkspaceNoAccessError.code)
-        })
-      })
-    })
-  } else {
-    it('should not allowing creating a group if workspaces are disabled', async () => {
-      const resourceIds = model1ResourceIds()
-      const resourceIdString = resourceIds.toString()
-
-      const res = await createSavedViewGroup({
-        input: {
-          projectId: myProject.id,
-          resourceIdString,
-          groupName: 'Test Group'
-        }
-      })
-
-      expect(res).to.haveGraphQLErrors({
-        code: ForbiddenError.code
-      })
-      expect(res.data?.projectMutations.savedViewMutations.createGroup).to.not.be.ok
+    const res = await createSavedViewGroup({
+      input: {
+        projectId: myProject.id,
+        resourceIdString,
+        groupName: 'Test Group'
+      }
     })
 
-    it('should not allowing creating a view if workspaces are disabled', async () => {
-      const resourceIds = model1ResourceIds()
-      const resourceIdString = resourceIds.toString()
-
-      const res = await createSavedView({
-        input: {
-          projectId: myProject.id,
-          resourceIdString,
-          name: 'Test View',
-          screenshot: fakeScreenshot,
-          viewerState: fakeViewerState()
-        }
-      })
-
-      expect(res).to.haveGraphQLErrors({
-        code: ForbiddenError.code
-      })
-      expect(res.data?.projectMutations.savedViewMutations.createView).to.not.be.ok
+    expect(res).to.haveGraphQLErrors({
+      code: ForbiddenError.code
     })
-  }
+    expect(res.data?.projectMutations.savedViewMutations.createGroup).to.not.be.ok
+  })
+
+  it('should not allowing creating a view if workspaces are disabled', async () => {
+    const resourceIds = model1ResourceIds()
+    const resourceIdString = resourceIds.toString()
+
+    const res = await createSavedView({
+      input: {
+        projectId: myProject.id,
+        resourceIdString,
+        name: 'Test View',
+        screenshot: fakeScreenshot,
+        viewerState: fakeViewerState()
+      }
+    })
+
+    expect(res).to.haveGraphQLErrors({
+      code: ForbiddenError.code
+    })
+    expect(res.data?.projectMutations.savedViewMutations.createView).to.not.be.ok
+  })
 })

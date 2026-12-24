@@ -10,7 +10,7 @@ describe('getEnabledModuleNames @core', () => {
     FF_GATEKEEPER_MODULE_ENABLED: false
   }
 
-  it('lists the modules of this repository and neither removed module', () => {
+  it('lists the Core halves and neither removed module when both flags are off', () => {
     const names = getEnabledModuleNames(removedModulesOff)
 
     expect(names).to.include.members(['core', 'workspacesCore', 'gatekeeperCore'])

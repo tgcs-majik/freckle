@@ -51,7 +51,7 @@ export const hasWorkspaceRole = (
             const [parent, , context, info] = args
 
             // Validate workspace role only if parent is a Workspace type
-            if (info.parentType?.name === 'Workspace' && parent) {
+            if (info.parentType.name === 'Workspace') {
               if (!parent.id) {
                 throw new ForbiddenError(
                   'Unexpected access of unidentifiable workspace'

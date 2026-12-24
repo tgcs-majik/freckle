@@ -4,8 +4,8 @@ import type { WorkspaceLimits } from '@speckle/shared'
 
 /**
  * Request dataloaders that the dashboards, gatekeeperCore and workspacesCore modules
- * read when a workspaces module is loaded. No module in this repository provides
- * them, so they are optional and every reader has to handle their absence.
+ * read. No module in this repository provides them, so they are optional and always
+ * absent at runtime.
  */
 declare module '@/modules/core/loaders' {
   interface ModularizedDataLoaders {

@@ -42,8 +42,10 @@ describe('parseWorkspaceIdentifier', () => {
     )
     expect(e).to.be.instanceOf(WorkspaceNotFoundError)
     expect(e.message).to.equal('Workspace not found')
-    expect(WorkspaceNotFoundError.code).to.equal('WORKSPACE_NOT_FOUND_ERROR')
-    expect(WorkspaceNotFoundError.statusCode).to.equal(404)
+    expect((e as WorkspaceNotFoundError).info()).to.deep.include({
+      code: 'WORKSPACE_NOT_FOUND_ERROR',
+      statusCode: 404
+    })
   })
 
   it('throws UserInputError when neither id nor slug is given', async () => {

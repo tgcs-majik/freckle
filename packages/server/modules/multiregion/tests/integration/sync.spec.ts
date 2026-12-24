@@ -26,7 +26,7 @@ import {
 } from '@/modules/core/repositories/projects'
 
 isMultiRegionTestMode()
-  ? describe('Testing mechanism to solve workspace or user cross region inconsistencies @multiregion', () => {
+  ? describe('Testing mechanism to solve user cross region inconsistencies @multiregion', () => {
       const mainDb = db
       let region1Db: Knex
       let region2Db: Knex
@@ -41,7 +41,7 @@ isMultiRegionTestMode()
           await createTestUser(buildBasicTestUser())
         }
 
-        // no workspaces or users in the target region
+        // no users in the target region
         await region1Db('users').delete()
 
         const users = await region1Db('users').select()

@@ -10,7 +10,21 @@ type AuthorizeCall = Parameters<AuthorizeResolver>
 
 const resourceAccessRules = [{ id: 'workspace-1', type: 'workspace' }]
 
-const buildSchema = (authorizeResolver: AuthorizeResolver) => {
+const workspace = {
+  id: 'workspace-1',
+  open: 'open',
+  adminOnly: 'for admins',
+  memberOnly: 'for members',
+  guestOnly: 'for guests'
+}
+
+const buildSchema = (authorizeResolver: AuthorizeResolver, resolved: string[]) => {
+  /** Resolves a field of the workspace above and records that its resolver ran */
+  const recorded = (field: keyof typeof workspace) => (parent: typeof workspace) => {
+    resolved.push(field)
+    return parent[field]
+  }
+
   const { typeDefs, schemaTransformer } = hasWorkspaceRole({ authorizeResolver })
   return schemaTransformer(
     makeExecutableSchema({
@@ -25,24 +39,30 @@ const buildSchema = (authorizeResolver: AuthorizeResolver) => {
             guestOnly: String @hasWorkspaceRole(role: GUEST)
           }
 
+          type Project {
+            id: ID
+            adminOnly: String @hasWorkspaceRole(role: ADMIN)
+          }
+
           type Query {
             workspace: Workspace
             workspaceWithoutId: Workspace
+            project: Project
             notAWorkspaceField: String @hasWorkspaceRole(role: ADMIN)
             invitedAs(role: WorkspaceRole!): WorkspaceRole!
           }
         `
       ],
       resolvers: {
+        Workspace: {
+          adminOnly: recorded('adminOnly'),
+          memberOnly: recorded('memberOnly'),
+          guestOnly: recorded('guestOnly')
+        },
         Query: {
-          workspace: () => ({
-            id: 'workspace-1',
-            open: 'open',
-            adminOnly: 'for admins',
-            memberOnly: 'for members',
-            guestOnly: 'for guests'
-          }),
-          workspaceWithoutId: () => ({ adminOnly: 'for admins' }),
+          workspace: () => workspace,
+          workspaceWithoutId: () => ({ ...workspace, id: undefined }),
+          project: () => ({ id: 'project-1', adminOnly: 'project field' }),
           notAWorkspaceField: () => 'not a workspace field',
           invitedAs: (_parent: unknown, args: { role: string }) => args.role
         }
@@ -57,49 +77,46 @@ const run = async (params: {
   authorizeResolver?: AuthorizeResolver
 }) => {
   const calls: AuthorizeCall[] = []
+  const resolved: string[] = []
   const authorizeResolver: AuthorizeResolver = async (...args) => {
     calls.push(args)
     await params.authorizeResolver?.(...args)
   }
 
   const result = await graphql({
-    schema: buildSchema(authorizeResolver),
+    schema: buildSchema(authorizeResolver, resolved),
     source: params.query,
     contextValue: { userId: params.userId, resourceAccessRules }
   })
 
-  return { result, calls }
+  return { result, calls, resolved }
 }
 
 describe('@hasWorkspaceRole directive', () => {
-  it('resolves the field when the user has the required workspace role', async () => {
-    const { result, calls } = await run({
-      query: '{ workspace { adminOnly } }',
-      userId: 'user-1'
+  const roleCases = [
+    { field: 'adminOnly', value: 'for admins', role: Roles.Workspace.Admin },
+    { field: 'memberOnly', value: 'for members', role: Roles.Workspace.Member },
+    { field: 'guestOnly', value: 'for guests', role: Roles.Workspace.Guest }
+  ]
+
+  roleCases.forEach(({ field, value, role }) => {
+    it(`resolves ${field} after checking the ${role} role on its workspace`, async () => {
+      const { result, calls, resolved } = await run({
+        query: `{ workspace { ${field} } }`,
+        userId: 'user-1'
+      })
+
+      expect(result.errors).to.be.undefined
+      expect(result.data).to.deep.equal({ workspace: { [field]: value } })
+      expect(calls).to.deep.equal([
+        ['user-1', 'workspace-1', role, resourceAccessRules]
+      ])
+      expect(resolved).to.deep.equal([field])
     })
-
-    expect(result.errors).to.be.undefined
-    expect(result.data).to.deep.equal({ workspace: { adminOnly: 'for admins' } })
-    expect(calls).to.deep.equal([
-      ['user-1', 'workspace-1', Roles.Workspace.Admin, resourceAccessRules]
-    ])
-  })
-
-  it('checks the role each field asks for', async () => {
-    const { result, calls } = await run({
-      query: '{ workspace { memberOnly guestOnly } }',
-      userId: 'user-1'
-    })
-
-    expect(result.errors).to.be.undefined
-    expect(calls.map((call) => call[2])).to.have.members([
-      Roles.Workspace.Member,
-      Roles.Workspace.Guest
-    ])
   })
 
   it('does not resolve the field when the role check fails', async () => {
-    const { result } = await run({
+    const { result, resolved } = await run({
       query: '{ workspace { open adminOnly } }',
       userId: 'user-1',
       authorizeResolver: async () => {
@@ -113,10 +130,13 @@ describe('@hasWorkspaceRole directive', () => {
     expect(result.errors![0].message).to.equal(
       'You are not authorized to access this resource.'
     )
+    expect(resolved).to.deep.equal([])
   })
 
   it('does not resolve the field for an unauthenticated request', async () => {
-    const { result, calls } = await run({ query: '{ workspace { adminOnly } }' })
+    const { result, calls, resolved } = await run({
+      query: '{ workspace { adminOnly } }'
+    })
 
     expect(result.data).to.deep.equal({ workspace: { adminOnly: null } })
     expect(result.errors).to.have.length(1)
@@ -125,10 +145,11 @@ describe('@hasWorkspaceRole directive', () => {
       'User must be authenticated to access this data'
     )
     expect(calls).to.deep.equal([])
+    expect(resolved).to.deep.equal([])
   })
 
   it('does not resolve the field of a workspace that has no id', async () => {
-    const { result, calls } = await run({
+    const { result, calls, resolved } = await run({
       query: '{ workspaceWithoutId { adminOnly } }',
       userId: 'user-1'
     })
@@ -140,6 +161,7 @@ describe('@hasWorkspaceRole directive', () => {
       'Unexpected access of unidentifiable workspace'
     )
     expect(calls).to.deep.equal([])
+    expect(resolved).to.deep.equal([])
   })
 
   it('leaves fields without the directive alone', async () => {
@@ -150,7 +172,15 @@ describe('@hasWorkspaceRole directive', () => {
     expect(calls).to.deep.equal([])
   })
 
-  it('runs no check on a field whose parent is not a Workspace', async () => {
+  it('runs no check on a field of another type', async () => {
+    const { result, calls } = await run({ query: '{ project { adminOnly } }' })
+
+    expect(result.errors).to.be.undefined
+    expect(result.data).to.deep.equal({ project: { adminOnly: 'project field' } })
+    expect(calls).to.deep.equal([])
+  })
+
+  it('runs no check on a root field', async () => {
     const { result, calls } = await run({ query: '{ notAWorkspaceField }' })
 
     expect(result.errors).to.be.undefined
