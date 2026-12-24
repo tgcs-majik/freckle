@@ -14,7 +14,8 @@ describe('getEnabledModuleNames @core', () => {
     const names = getEnabledModuleNames(removedModulesOff)
 
     expect(names).to.include.members(['core', 'workspacesCore', 'gatekeeperCore'])
-    expect(names).to.not.include.members(['workspaces', 'gatekeeper'])
+    expect(names).to.not.include('workspaces')
+    expect(names).to.not.include('gatekeeper')
   })
 
   it('rejects the workspaces module flag and names it', () => {
