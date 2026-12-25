@@ -1,7 +1,10 @@
 # NOTE: Docker context must be the git root directory, to include the shared directory
 ARG NODE_ENV=production
+ARG NODE_IMAGE=node:26-trixie-slim@sha256:a74d637856659a6f5bb7e8e815a0c9c0be1901711ae0d0279c1e8a53e8d0c27e
+ARG NODE_DISTROLESS_IMAGE=gcr.io/distroless/nodejs26-debian13:nonroot@sha256:1999add58ac3e8267655ac284abb7a518edd4bc39c2d41fa77beb50844421661
 
-FROM node:18-bookworm-slim@sha256:408f8cbbb7b33a5bb94bdb8862795a94d2b64c2d516856824fd86c4a5594a443 AS build-stage
+# hadolint ignore=DL3006
+FROM ${NODE_IMAGE} AS build-stage
 
 WORKDIR /speckle-server
 
@@ -33,7 +36,8 @@ COPY package.json yarn.lock ./
 COPY packages/shared/package.json ./packages/shared/
 COPY packages/monitor-deployment/package.json ./packages/monitor-deployment/
 
-RUN PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus -A
+RUN ln -s /speckle-server/.yarn/releases/yarn-*.cjs /usr/local/bin/yarn \
+    && PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus -A
 
 # Only copy in the relevant source files for the dependencies
 COPY packages/shared ./packages/shared/
@@ -44,7 +48,8 @@ RUN yarn workspaces foreach -Wt run build
 WORKDIR /speckle-server/packages/monitor-deployment
 RUN PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn workspaces focus --production
 
-FROM gcr.io/distroless/nodejs18-debian12:nonroot@sha256:afdea027580f7afcaf1f316b2b3806690c297cb3ce6ddc5cf6a15804dc1c790f AS production-stage
+# hadolint ignore=DL3006
+FROM ${NODE_DISTROLESS_IMAGE} AS production-stage
 
 # Consume the ARG from the global scope
 ARG NODE_ENV

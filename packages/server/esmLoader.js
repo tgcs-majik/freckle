@@ -1,6 +1,6 @@
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { register } from 'node:module'
+import { registerHooks } from 'node:module'
 import { appRoot, packageRoot } from './root.js'
 
 /**
@@ -23,11 +23,6 @@ const aliases = {
  */
 const extensions = ['.ts', '.js', '.mjs', '.cjs', '.json']
 
-// Register the module hooks
-register('./esmLoader.js', {
-  parentURL: import.meta.url
-})
-
 // Custom path resolver
 function resolveAlias(specifier) {
   for (const [alias, target] of Object.entries(aliases)) {
@@ -42,7 +37,7 @@ function resolveAlias(specifier) {
 /**
  * Adjust global ESM resolution logic to allow for path/package aliases, dir imports and extensionless imports
  */
-export async function resolve(specifier, _context, nextResolve) {
+function resolve(specifier, _context, nextResolve) {
   // Resolve alias
   const aliasResolved = resolveAlias(specifier)
   specifier = aliasResolved || specifier
@@ -50,7 +45,7 @@ export async function resolve(specifier, _context, nextResolve) {
   // Try to resolve as is
   let throwableError = undefined
   try {
-    return await nextResolve(specifier)
+    return nextResolve(specifier)
   } catch (e) {
     throwableError = e
   }
@@ -60,7 +55,7 @@ export async function resolve(specifier, _context, nextResolve) {
   // Didn't work, try with extensions
   for (const ext of extensions) {
     try {
-      return await nextResolve(specifier + ext)
+      return nextResolve(specifier + ext)
     } catch (e) {
       if (!throwableError) {
         throwableError = e
@@ -72,7 +67,7 @@ export async function resolve(specifier, _context, nextResolve) {
   specifier = isDirImport ? path.join(specifier, 'index') : specifier
   for (const ext of extensions) {
     try {
-      return await nextResolve(specifier + ext)
+      return nextResolve(specifier + ext)
     } catch (e) {
       if (!throwableError) {
         throwableError = e
@@ -82,3 +77,6 @@ export async function resolve(specifier, _context, nextResolve) {
 
   throw throwableError
 }
+
+// Register the module hooks
+registerHooks({ resolve })

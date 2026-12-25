@@ -15,7 +15,7 @@
   ],
   "ext": "js,ts,graphql,env,gql",
   "execMap": {
-    "ts": "node --experimental-strip-types --experimental-transform-types --import ./esmLoader.js"
+    "ts": "tsx --import ./esmLoader.js"
   },
   "delay": 1000
 }
