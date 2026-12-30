@@ -5,8 +5,8 @@
       "privateConnectionUri": "postgresql://speckle:speckle@postgres:5432/speckle2_test"
     },
     "blobStorage": {
-      "accessKey": "minioadmin",
-      "secretKey": "minioadmin",
+      "accessKey": "GK00000000000000000000000000000001",
+      "secretKey": "0000000000000000000000000000000000000000000000000000000000000001",
       "bucket": "speckle-server",
       "createBucketIfNotExists": true,
       "endpoint": "http://127.0.0.1:9000",
@@ -20,11 +20,11 @@
         "privateConnectionUri": "postgresql://speckle:speckle@postgres-region1:5432/speckle2_test"
       },
       "blobStorage": {
-        "accessKey": "minioadmin",
-        "secretKey": "minioadmin",
-        "bucket": "test-speckle-server",
+        "accessKey": "GK00000000000000000000000000000001",
+        "secretKey": "0000000000000000000000000000000000000000000000000000000000000001",
+        "bucket": "test-speckle-server-region1",
         "createBucketIfNotExists": true,
-        "endpoint": "http://127.0.0.1:9020",
+        "endpoint": "http://127.0.0.1:9000",
         "s3Region": "us-east-1"
       }
     },
@@ -34,11 +34,11 @@
         "privateConnectionUri": "postgresql://speckle:speckle@postgres-region2:5432/speckle2_test"
       },
       "blobStorage": {
-        "accessKey": "minioadmin",
-        "secretKey": "minioadmin",
-        "bucket": "test-speckle-server",
+        "accessKey": "GK00000000000000000000000000000001",
+        "secretKey": "0000000000000000000000000000000000000000000000000000000000000001",
+        "bucket": "test-speckle-server-region2",
         "createBucketIfNotExists": true,
-        "endpoint": "http://127.0.0.1:9040",
+        "endpoint": "http://127.0.0.1:9000",
         "s3Region": "us-east-1"
       }
     }

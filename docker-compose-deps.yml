@@ -15,6 +15,11 @@ services:
     ports:
       - '127.0.0.1:5432:5432'
     command: postgres -c max_prepared_transactions=150
+    healthcheck:
+      # over TCP, because the temporary server that runs the setup scripts has only a socket
+      test: ['CMD', 'pg_isready', '--host', '127.0.0.1', '--username', 'speckle']
+      interval: 2s
+      start_period: 60s
 
   postgres-region1:
     image: 'postgres:16.4-alpine3.20@sha256:d898b0b78a2627cb4ee63464a14efc9d296884f1b28c841b0ab7d7c42f1fffdf'
@@ -54,35 +59,24 @@ services:
     ports:
       - '127.0.0.1:6379:6379'
 
-  minio:
-    image: 'minio/minio'
-    command: server /data --console-address ":9001"
+  # Object storage (S3)
+  garage:
+    image: 'dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013'
+    command: /garage server --single-node --default-access-key
     restart: always
+    environment:
+      # Only for development: Garage wants GK and hexadecimal digits, and 64 hexadecimal digits
+      GARAGE_DEFAULT_ACCESS_KEY: 'GK00000000000000000000000000000001'
+      GARAGE_DEFAULT_SECRET_KEY: '0000000000000000000000000000000000000000000000000000000000000001'
     volumes:
-      - minio-data:/data
+      - garage-data:/data
+      - ./setup/garage/garage.toml:/etc/garage.toml:ro
     ports:
       - '127.0.0.1:9000:9000'
-      - '127.0.0.1:9001:9001'
-
-  minio-region1:
-    image: 'minio/minio'
-    command: server /data --console-address ":9001"
-    restart: always
-    volumes:
-      - minio-region1-data:/data
-    ports:
-      - '127.0.0.1:9020:9000'
-      - '127.0.0.1:9021:9001'
-
-  minio-region2:
-    image: 'minio/minio'
-    command: server /data --console-address ":9001"
-    restart: always
-    volumes:
-      - minio-region2-data:/data
-    ports:
-      - '127.0.0.1:9040:9000'
-      - '127.0.0.1:9041:9001'
+    healthcheck:
+      test: ['CMD', '/garage', 'health']
+      interval: 2s
+      start_period: 60s
 
   # Local OIDC provider for testing
   keycloak:
@@ -159,6 +153,4 @@ volumes:
   redis-data:
   pgadmin-data:
   redis_insight-data:
-  minio-data:
-  minio-region1-data:
-  minio-region2-data:
+  garage-data:

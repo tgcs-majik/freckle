@@ -1,0 +1,14 @@
+# Garage for development, as one node. docker-compose-deps.yml mounts this file.
+metadata_dir = "/data/meta"
+data_dir = "/data/blocks"
+# The default, LMDB, can be corrupted when the container is killed
+db_engine = "sqlite"
+replication_factor = 1
+
+# For traffic between nodes and for the garage command. Not reachable from outside the container.
+rpc_bind_addr = "127.0.0.1:3901"
+rpc_secret = "0000000000000000000000000000000000000000000000000000000000000001"
+
+[s3_api]
+s3_region = "us-east-1"
+api_bind_addr = "0.0.0.0:9000"

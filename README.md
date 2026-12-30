@@ -100,13 +100,14 @@ EMAIL_PORT="1025"
 
 The web portal is available at `localhost:1080` and it's listening for mail on port `1025`.
 
-### Minio (S3 storage)
+### Garage (S3 storage)
 
-Default credentials are: `minioadmin:minioadmin`
-Main storage Web UI: [http://localhost:9001/](http://localhost:9001/)
-Region1 storage Web UI: [http://localhost:9021/](http://localhost:9021/)
+[Garage](https://garagehq.deuxfleurs.fr) stores the uploaded files. It listens on port `9000`, and `packages/server/.env.example` has its access key. To see the size of a bucket, look up its ID in the list first:
 
-You can use the web UI to validate uploaded blobs
+```bash
+yarn dev:docker exec garage /garage bucket list
+yarn dev:docker exec garage /garage bucket info <ID>
+```
 
 # Contributing
 

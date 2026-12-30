@@ -85,10 +85,10 @@ services:
       FILEIMPORT_SERVICE_USE_PRIVATE_OBJECTS_SERVER_URL: 'true'
       FILEIMPORT_SERVICE_REDIS_URL: 'redis://redis'
 
-      S3_ENDPOINT: 'http://minio:9000'
+      S3_ENDPOINT: 'http://garage:9000'
       S3_PUBLIC_ENDPOINT: 'http://127.0.0.1:9000'
-      S3_ACCESS_KEY: 'minioadmin'
-      S3_SECRET_KEY: 'minioadmin'
+      S3_ACCESS_KEY: 'GK00000000000000000000000000000001'
+      S3_SECRET_KEY: '0000000000000000000000000000000000000000000000000000000000000001'
       S3_BUCKET: 'speckle-server'
       S3_CREATE_BUCKET: 'true'
       S3_REGION: '' # optional, defaults to 'us-east-1'
@@ -105,7 +105,7 @@ services:
 
     depends_on:
       []
-      # - minio
+      # - garage
       # - redis
       # - postgres
 
