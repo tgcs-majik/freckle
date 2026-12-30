@@ -17,10 +17,12 @@ import {
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
+  PutBucketCorsCommand,
   S3ServiceException
 } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
 import type { Command } from '@aws-sdk/smithy-client'
+import { moduleLogger } from '@/observability/logging'
 import { ensureError } from '@speckle/shared'
 import { get } from 'lodash-es'
 import type stream from 'stream'
@@ -115,6 +117,37 @@ const isExpectedEnsureStorageAccessError = (
 ): err is EnsureStorageAccessError =>
   err instanceof Error && ('statusCode' in err || '$metadata' in err)
 
+/**
+ * The web app uploads files straight to the bucket with presigned URLs, and reads the ETag
+ * from the response. The signature in the URL is what protects the bucket, so any origin may
+ * use one.
+ */
+const allowBrowserUploads = async ({ client, bucket }: ObjectStorage) => {
+  try {
+    await client.send(
+      new PutBucketCorsCommand({
+        Bucket: bucket,
+        CORSConfiguration: {
+          CORSRules: [
+            {
+              AllowedOrigins: ['*'],
+              AllowedMethods: ['PUT'],
+              AllowedHeaders: ['*'],
+              ExposeHeaders: ['ETag']
+            }
+          ]
+        }
+      })
+    )
+  } catch (err) {
+    // Not every store has CORS rules: MinIO allows every origin and refuses this command
+    moduleLogger.warn(
+      { err, bucket },
+      "Could not set the CORS rule of the new S3 bucket '{bucket}'. Unless the store allows browser uploads by default, set a rule that allows PUT and exposes ETag."
+    )
+  }
+}
+
 export const ensureStorageAccessFactory =
   (deps: { storage: ObjectStorage }): EnsureStorageAccess =>
   async ({ createBucketIfNotExists }) => {
@@ -144,6 +177,7 @@ export const ensureStorageAccessFactory =
             }
           )
         }
+        await allowBrowserUploads(deps.storage)
       } else {
         throw new EnvironmentResourceError(
           "Can't open S3 bucket '{bucket}', and the Speckle server configuration has disabled creation of the bucket.",
