@@ -10,10 +10,8 @@ concurrency:
   cancel-in-progress: true # a new push to the pull request replaces the run in progress
 
 jobs:
-  # The server's integration tests are not here yet: they need an S3 store, and the MinIO
-  # images they used can no longer be pulled.
   test:
-    name: Build, lint, types and unit tests
+    name: Build, lint, types and tests
     runs-on: ubuntu-latest
     timeout-minutes: 45
     env:
@@ -49,3 +47,11 @@ jobs:
         run: yarn workspace @speckle/fileimport-service test
       - name: Test monitor-deployment
         run: yarn workspace @speckle/monitor-deployment test
+      - name: Start Postgres, Redis and Garage
+        run: yarn dev:docker:up --wait postgres redis garage
+      - name: Test server
+        working-directory: packages/server
+        run: |
+          cp .env.example .env
+          cp .env.test-example .env.test
+          yarn test:coverage
