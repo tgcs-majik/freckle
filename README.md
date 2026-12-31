@@ -109,6 +109,13 @@ yarn dev:docker exec garage /garage bucket list
 yarn dev:docker exec garage /garage bucket info <ID>
 ```
 
+`third_party/garage` is an unchanged copy of the part of its source that the build needs, under its own licence (AGPL-3.0). It is there in case Garage's site or images disappear: `setup/garage/Dockerfile` builds an image from it. To update Garage:
+
+1. Replace the files and folders in `third_party/garage` with the same ones of the new release. Add them with `git add --force`, because `.gitignore` matches one of them.
+2. Put their ids in `tests/repo/vendored-garage.test.mjs`.
+3. Change the version and the digest of the image in `docker-compose-deps.yml`.
+4. Set the Rust version in `setup/garage/Dockerfile` to the one in Garage's `nix/compile.nix`.
+
 # Contributing
 
 Please make sure you read the [contribution guidelines](https://github.com/specklesystems/speckle-server/blob/main/CONTRIBUTING.md) for an overview of the best practices we try to follow.

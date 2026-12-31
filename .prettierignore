@@ -45,3 +45,6 @@ packages/fileimport-service/stl/
 packages/fileimport-service/obj/
 
 packages/shared/html
+
+# Copies of other projects, kept unchanged
+third_party
