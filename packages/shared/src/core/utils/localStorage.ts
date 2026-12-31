@@ -1,6 +1,10 @@
 import type { Nullable } from '../helpers/utilityTypes.js'
 
 function checkLocalStorageAvailability(): boolean {
+  // Node has a localStorage global of its own, and warns when it is read without a
+  // --localstorage-file. Only a browser has the storage this is meant for.
+  if (typeof window === 'undefined') return false
+
   try {
     const testKey = '___localStorageAvailabilityTest'
     const storage = globalThis.localStorage

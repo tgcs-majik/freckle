@@ -89,10 +89,12 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install hardened (no HARD flag)
         run: PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn --immutable
+      - name: Run the repository checks
+        run: yarn test:repo
       - name: Build public packages
         run: yarn build:public
       - name: Lint everything
@@ -137,7 +139,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn --immutable
@@ -162,7 +164,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn --immutable
@@ -196,7 +198,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn --immutable
@@ -240,7 +242,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn --immutable
@@ -271,7 +273,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true yarn --immutable # we need PLAYWRIGHT
@@ -320,7 +322,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=0 yarn --immutable
@@ -418,7 +420,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn --immutable
@@ -525,7 +527,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn --immutable
@@ -674,7 +676,7 @@ jobs:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
         with:
-          node-version: 22
+          node-version-file: .nvmrc
           cache: yarn
       - name: Install dependencies
         run: YARN_ENABLE_HARDENED_MODE=0 PUPPETEER_SKIP_DOWNLOAD=true PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1 yarn --immutable

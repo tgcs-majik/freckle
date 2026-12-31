@@ -1,3 +1,4 @@
+import './noGlobalFetch.js'
 import { performance } from 'perf_hooks'
 import WebIFC from 'web-ifc/web-ifc-api-node.js'
 import * as Observability from '@speckle/shared/observability'

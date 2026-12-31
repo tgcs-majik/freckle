@@ -1,12 +1,12 @@
 import { REQUEST_ID_HEADER } from '@/domain/const.js'
 import { logger } from '@/observability/logging.js'
+import { parseQueryParameters } from '@speckle/shared'
 import { randomUUID } from 'crypto'
 import type { Request } from 'express'
 import type { IncomingHttpHeaders, IncomingMessage } from 'http'
 import { get } from 'lodash-es'
 import { pinoHttp } from 'pino-http'
 import pino from 'pino'
-import { parse } from 'url'
 
 function determineRequestId(headers: IncomingHttpHeaders, uuidGenerator = randomUUID) {
   const idHeader = headers[REQUEST_ID_HEADER]
@@ -59,11 +59,8 @@ const getRequestPath = (req: IncomingMessage | Request) => {
   return path?.length ? path : null
 }
 
-const getRequestParameters = (req: IncomingMessage | Request) => {
-  const maybeUrl = get(req, 'originalUrl') || get(req, 'url') || ''
-  const url = parse(maybeUrl, true)
-  return url.query || {}
-}
+export const getRequestParameters = (req: IncomingMessage | Request) =>
+  parseQueryParameters(get(req, 'originalUrl') || get(req, 'url') || '')
 
 const sanitizeHeaders = (headers: Record<string, unknown>) =>
   Object.fromEntries(

@@ -12,7 +12,7 @@
   },
   "type": "module",
   "engines": {
-    "node": "^22.17.1"
+    "node": "^26.0.0"
   },
   "scripts": {
     "build:tsc:watch": "tsc -p ./tsconfig.build.json --watch",
@@ -50,7 +50,7 @@
     "@types/express": "^4.17.13",
     "@types/http-errors": "^2.0.4",
     "@types/lodash-es": "^4.17.6",
-    "@types/node": "^18.19.38",
+    "@types/node": "^26.6.12",
     "@vitest/coverage-istanbul": "^1.6.0",
     "concurrently": "^8.2.2",
     "crypto-random-string": "^5.0.0",

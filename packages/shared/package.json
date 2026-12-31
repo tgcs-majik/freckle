@@ -27,7 +27,7 @@
   },
   "sideEffects": false,
   "engines": {
-    "node": ">=18.0.0"
+    "node": "^26.0.0"
   },
   "author": "AEC Systems",
   "license": "Apache-2.0",

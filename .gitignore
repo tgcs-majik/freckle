@@ -15,7 +15,6 @@ coverage/
 .idea
 
 **/.DS_Store
-.nvmrc
 .npmrc
 
 packages/viewer/example/*.js

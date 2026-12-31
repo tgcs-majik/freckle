@@ -170,7 +170,6 @@ export const parseFeatureFlags = (
 let parsedFlags: FeatureFlags | undefined
 
 export function getFeatureFlags(): FeatureFlags {
-  //@ts-expect-error this way, the parse function typing is a lot better
   if (!parsedFlags) parsedFlags = parseFeatureFlags(process.env, { forceInputs: false })
   return parsedFlags
 }

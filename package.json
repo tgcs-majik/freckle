@@ -6,7 +6,7 @@
   "name": "root",
   "private": true,
   "engines": {
-    "node": "^22.17.1"
+    "node": "^26.0.0"
   },
   "scripts": {
     "build": "yarn workspaces foreach --parallel --topological --verbose --worktree run build",
@@ -41,6 +41,8 @@
     "cm": "cz",
     "eslint:inspect": "eslint-config-inspector",
     "eslint:projectwide": "node ./utils/eslint-projectwide.mjs",
+    "test:repo": "node --test --test-force-exit \"tests/repo/*.test.mjs\"",
+    "test:images": "node --test \"tests/images/*.test.mjs\"",
     "helm:jsonschema:generate": "./utils/helm/update-schema-json.sh",
     "npkill": "npkill"
   },
@@ -68,6 +70,7 @@
     "ts-node": "^10.9.1",
     "tsconfig-paths": "^4.0.0",
     "vitest": "^3.0.7",
+    "yaml": "^2.8.0",
     "zx": "^8.1.2"
   },
   "resolutions": {
@@ -83,6 +86,7 @@
     "core-js-compat/semver": "^7.5.4",
     "bull-board/ejs": "^3.1.10",
     "eslint": "^9.20.1",
+    "extract-zip/yauzl": "^3.4.0",
     "eslint-config-prettier": "^9.1.0",
     "mocha/serialize-javascript": ">=6.0.2",
     "prettier": "^2.8.7",
@@ -95,7 +99,7 @@
     "typescript-eslint": "^8.20.0",
     "wait-on": ">=7.2.0",
     "vitest": "^3.0.7",
-    "@types/node": "22.16.2",
+    "@types/node": "26.6.12",
     "bull-board/express": "^4.20.0",
     "express/path-to-regexp": "^0.1.12"
   },
