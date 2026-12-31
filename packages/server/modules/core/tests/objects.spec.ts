@@ -578,13 +578,8 @@ describe('Objects @core-objects', () => {
       streamId: stream.id,
       objectId: commitId
     })
-    await new Promise<void>((resolve) => {
-      childrenStream.on('data', () => tcount++)
-      childrenStream.on('end', () => {
-        expect(tcount).to.equal(3333)
-        resolve()
-      })
-    })
+    for await (const child of childrenStream) if (child) tcount++
+    expect(tcount).to.equal(3333)
   })
 
   it('should not deadlock when batch inserting in random order', async function () {

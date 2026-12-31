@@ -1,8 +1,7 @@
-import zlib from 'zlib'
 import { corsMiddlewareFactory } from '@/modules/core/configs/cors'
 
 import { SpeckleObjectsStream } from '@/modules/core/rest/speckleObjectsStream'
-import { pipeline, PassThrough } from 'stream'
+import { sendObjects } from '@/modules/core/rest/sendObjects'
 import {
   getFormattedObjectFactory,
   getObjectChildrenStreamFactory
@@ -53,57 +52,20 @@ export default (app: express.Express) => {
 
     const simpleText = req.headers.accept === 'text/plain'
 
-    res.writeHead(200, {
-      'Content-Encoding': 'gzip',
-      'Content-Type': simpleText ? 'text/plain; charset=UTF-8' : 'application/json'
-    })
-
-    const dbStream = await getObjectChildrenStream({
-      streamId: req.params.streamId,
-      objectId: req.params.objectId
-    })
-
-    // https://knexjs.org/faq/recipes.html#manually-closing-streams
-    // https://github.com/knex/knex/issues/2324
-    const responseCloseHandler = () => {
-      dbStream.end()
-      dbStream.destroy()
-    }
-
-    dbStream.on('close', () => {
-      res.removeListener('close', responseCloseHandler)
-    })
-    res.on('close', responseCloseHandler)
-
-    const speckleObjStream = new SpeckleObjectsStream(simpleText)
-    const gzipStream = zlib.createGzip()
-
-    speckleObjStream.write(obj)
-
-    pipeline(
-      dbStream,
-      speckleObjStream,
-      gzipStream,
-      new PassThrough({ highWaterMark: 16384 * 31 }),
+    sendObjects({
+      parts: [
+        () => [obj],
+        () =>
+          getObjectChildrenStream({
+            streamId: req.params.streamId,
+            objectId: req.params.objectId
+          })
+      ],
+      format: new SpeckleObjectsStream(simpleText),
+      contentType: simpleText ? 'text/plain; charset=UTF-8' : 'application/json',
       res,
-      (err) => {
-        if (err) {
-          switch (err.code) {
-            case 'ERR_STREAM_PREMATURE_CLOSE':
-              boundLogger.info({ err }, 'Client closed connection early')
-              break
-            default:
-              boundLogger.error({ err }, 'Error downloading object from stream')
-              break
-          }
-        } else {
-          boundLogger.info(
-            { megaBytesWritten: gzipStream.bytesWritten / 1_000_000 },
-            'Downloaded object (size: {megaBytesWritten} MB)'
-          )
-        }
-      }
-    )
+      log: boundLogger
+    })
   })
 
   app.options('/objects/:streamId/:objectId/single', corsMiddlewareFactory())

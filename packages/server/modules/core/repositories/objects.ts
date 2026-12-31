@@ -2,7 +2,7 @@ import type { Optional } from '@speckle/shared'
 import { knex, Objects } from '@/modules/core/dbSchema'
 import type { ObjectRecord } from '@/modules/core/helpers/types'
 import type { BatchedSelectOptions } from '@/modules/shared/helpers/dbHelper'
-import { executeBatchedSelect } from '@/modules/shared/helpers/dbHelper'
+import { executeBatchedSelect, streamRows } from '@/modules/shared/helpers/dbHelper'
 import type { Knex } from 'knex'
 import type {
   GetBatchedStreamObjects,
@@ -157,7 +157,7 @@ export const getObjectChildrenStreamFactory =
         ])
       )
       .orderBy('objects.id')
-    return q.stream({ highWaterMark: 500 })
+    return streamRows(q, 500)
   }
 
 export const getObjectsStreamFactory =
@@ -173,7 +173,7 @@ export const getObjectsStreamFactory =
           '"id", "speckleType", "totalChildrenCount", "totalChildrenCountByDepth", "createdAt", data::text as "dataText"'
         )
       )
-    return res.stream({ highWaterMark: 500 })
+    return streamRows(res, 500)
   }
 
 export const getProjectObjectStreamFactory =
@@ -185,7 +185,7 @@ export const getProjectObjectStreamFactory =
       .andWhere({ streamId: projectId })
       .orderBy('id')
       .select(knex.raw('"id", data::text as "dataText"'))
-    return res.stream({})
+    return streamRows(res, 100)
   }
 
 export const hasObjectsFactory =

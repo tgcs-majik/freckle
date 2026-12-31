@@ -1,5 +1,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import type { Knex } from 'knex'
+import type { ClientBase } from 'pg'
+import Cursor from 'pg-cursor'
 import { postgresMaxConnections } from '@/modules/shared/helpers/envHelper'
 import { EnvironmentResourceError } from '@/modules/shared/errors'
 import type { MaybeAsync } from '@speckle/shared'
@@ -319,4 +321,34 @@ export const rollbackPreparedTransaction = async (
   gid: string
 ): Promise<void> => {
   await db.raw(`ROLLBACK PREPARED '${gid}';`)
+}
+
+/**
+ * Streams the rows of a query. When you stop halfway, the connection becomes free as well.
+ *
+ * This does not use query.stream(), because Knex gives the connection of a stream back twice
+ * when the stream ends: a request that got the connection in between then shares it with
+ * another one, transactions included. It also throws outside of any promise, which stops the
+ * server, when the stream closes before it has a connection.
+ */
+export async function* streamRows<TRow>(
+  query: Knex.QueryBuilder,
+  batchSize: number
+): AsyncGenerator<TRow, void> {
+  const client = query.client as Knex.Client
+  const { sql, bindings } = query.toSQL().toNative()
+  const connection = (await client.acquireConnection()) as ClientBase
+  let onEnd!: () => void
+  const connectionEnded = new Promise<void>((resolve) => (onEnd = resolve))
+  connection.once('end', onEnd)
+  const cursor = connection.query(new Cursor<TRow>(sql, [...bindings]))
+  try {
+    let rows: TRow[]
+    while ((rows = await cursor.read(batchSize)).length) yield* rows
+  } finally {
+    // The cursor never closes when the connection is lost
+    await Promise.race([cursor.close(), connectionEnded])
+    connection.off('end', onEnd)
+    await client.releaseConnection(connection)
+  }
 }
