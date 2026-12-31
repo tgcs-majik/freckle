@@ -2,6 +2,7 @@ import type {
   DeleteBlob,
   FullyDeleteBlob,
   GetBlobMetadata,
+  GetBlobMetadataFromStorage,
   StoreFileStream,
   UpdateBlob,
   UploadFileStream,
@@ -103,13 +104,13 @@ const updateBlobMetadataFactory =
 export const markUploadSuccessFactory =
   (deps: UpdateBlobMetadataDeps) =>
   async (
-    getObjectAttributes: (params: ObjectKeyPayload) => MaybeAsync<{ fileSize: number }>,
+    getStoredMetadata: GetBlobMetadataFromStorage,
     streamId: string,
     blobId: string
   ): Promise<ProcessingResult> => {
     const updateBlobMetadata = updateBlobMetadataFactory(deps)
     return await updateBlobMetadata(streamId, blobId, async ({ objectKey }) => {
-      const { fileSize } = await getObjectAttributes({ objectKey })
+      const { contentLength: fileSize } = await getStoredMetadata({ objectKey })
       return { uploadStatus: BlobUploadStatus.Completed, fileSize }
     })
   }

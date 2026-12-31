@@ -5,10 +5,6 @@ export type GetObjectStream = (params: {
   objectKey: string
 }) => Promise<stream.Readable>
 
-export type GetObjectAttributes = (params: { objectKey: string }) => Promise<{
-  fileSize: number
-}>
-
 type FileStream = string | Blob | Readable | Uint8Array | Buffer
 
 export type StoreFileStream = (args: {

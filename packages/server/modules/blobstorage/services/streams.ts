@@ -12,9 +12,9 @@ import {
 } from '@/modules/blobstorage/services/management'
 import {
   deleteObjectFactory,
-  getObjectAttributesFactory,
   storeFileStreamFactory
 } from '@/modules/blobstorage/repositories/blobs'
+import { getBlobMetadataFromStorage } from '@/modules/blobstorage/clients/objectStorage'
 import { ensureError } from '@speckle/shared'
 import { getProjectObjectStorage } from '@/modules/multiregion/utils/blobStorageSelector'
 import { getProjectDbClient } from '@/modules/multiregion/utils/dbSelector'
@@ -65,8 +65,8 @@ export const processNewFileStreamFactory = (): NewFileStreamProcessor => {
       updateBlob
     })
 
-    const getObjectAttributes = getObjectAttributesFactory({
-      storage: projectStorage.private
+    const getStoredMetadata = getBlobMetadataFromStorage({
+      objectStorage: projectStorage.private
     })
     const deleteObject = deleteObjectFactory({ storage: projectStorage.private })
 
@@ -101,7 +101,7 @@ export const processNewFileStreamFactory = (): NewFileStreamProcessor => {
           if (file.truncated) return
           await uploadOperations[blobId]
 
-          registerUploadResult(markUploadSuccess(getObjectAttributes, streamId, blobId))
+          registerUploadResult(markUploadSuccess(getStoredMetadata, streamId, blobId))
         })
 
         file.on('limit', async () => {

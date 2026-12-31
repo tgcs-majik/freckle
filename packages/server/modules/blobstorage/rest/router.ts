@@ -33,6 +33,7 @@ import { createBusboy } from '@/modules/blobstorage/rest/busboy'
 import contentDisposition from 'content-disposition'
 import { allowCrossOriginResourceAccessMiddelware } from '@/modules/shared/middleware/security'
 import cors from 'cors'
+import { pipeline } from 'stream'
 
 export const blobStorageRouterFactory = (): Router => {
   const processNewFileStream = processNewFileStreamFactory()
@@ -141,11 +142,21 @@ export const blobStorageRouterFactory = (): Router => {
         streamId: req.params.streamId,
         blobId: req.params.blobId
       })
+      // The client went away before the store answered. pipeline() would throw, and leave the
+      // connection to the store open.
+      if (res.destroyed) {
+        fileStream.destroy()
+        return
+      }
       res.writeHead(200, {
         'Content-Type': 'application/octet-stream',
         'Content-Disposition': contentDisposition(fileName)
       })
-      fileStream.pipe(res)
+      // Unlike pipe(), this also closes the connection to the store when the client goes away
+      // during the download
+      pipeline(fileStream, res, (err) => {
+        if (err) req.log.info({ err }, 'Blob download did not finish.')
+      })
     }
   )
 
