@@ -1,4 +1,7 @@
 import { Buffer } from 'node:buffer'
+import { createServer } from 'node:http'
+import { once } from 'node:events'
+import { connect, type AddressInfo } from 'node:net'
 import request from 'supertest'
 import { expect } from 'chai'
 import { beforeEachContext } from '@/test/hooks'
@@ -18,6 +21,9 @@ import { createTestUser, type BasicTestUser } from '@/test/authHelper'
 import cryptoRandomString from 'crypto-random-string'
 import type { BlobStorageItem } from '@/modules/blobstorage/domain/types'
 import { fileURLToPath } from 'url'
+
+// The default of the AWS SDK
+const storeConnections = 50
 
 const createRandomUser = async (): Promise<BasicTestUser> => {
   const userDetails = {
@@ -79,18 +85,17 @@ describe('Blobs integration @blobstorage', () => {
   })
 
   it('Uploads more files than the store client has connections', async () => {
-    const connections = 50 // the default of the AWS SDK
     const streamId = await createStreamForTest(user)
     const upload = request(app)
       .post(`/api/stream/${streamId}/blob`)
       .set('Authorization', `Bearer ${token}`)
-    for (let i = 0; i <= connections; i++) {
+    for (let i = 0; i <= storeConnections; i++) {
       void upload.attach(`blob${i}`, Buffer.from('content'), `${i}.txt`)
     }
     const { status, body } = await upload
     expect(status).to.equal(201)
     expect(body.uploadResults.map((r: BlobStorageItem) => r.fileSize)).to.deep.equal(
-      Array(connections + 1).fill('content'.length)
+      Array(storeConnections + 1).fill('content'.length)
     )
   })
 
@@ -206,6 +211,38 @@ describe('Blobs integration @blobstorage', () => {
     )
     expect(blob.body.toString()).to.equal('a'.repeat(10))
   })
+
+  const waysToBreakOff: Record<string, (url: URL) => Promise<unknown>> = {
+    'during the download': async (url) => (await fetch(url)).body!.cancel(),
+    'before the store answers': async ({ hostname, port, pathname }) => {
+      const socket = connect(Number(port), hostname)
+      socket.write(`GET ${pathname} HTTP/1.1\r\nHost: ${hostname}\r\n\r\n`, () =>
+        socket.destroy()
+      )
+      await once(socket, 'close')
+    }
+  }
+  Object.entries(waysToBreakOff).forEach(([moment, breakOff]) =>
+    it(`survives more downloads broken off ${moment} than the store client has connections`, async () => {
+      const size = 20_000_000 // more than fits in the buffers between the store and the client
+      const streamId = await createStreamForTest(user, true)
+      const { body } = await request(app)
+        .post(`/api/stream/${streamId}/blob`)
+        .set('Authorization', `Bearer ${token}`)
+        .attach('blob1', Buffer.alloc(size), 'dummy.blob')
+      const server = createServer(app).listen(0)
+      try {
+        const url = new URL(
+          `/api/stream/${streamId}/blob/${body.uploadResults[0].blobId}`,
+          `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+        )
+        for (let i = 0; i <= storeConnections; i++) await breakOff(url)
+        expect((await (await fetch(url)).arrayBuffer()).byteLength).to.equal(size)
+      } finally {
+        server.close()
+      }
+    })
+  )
 
   it('Returns 400 for bad form data', async () => {
     const streamId = await createStreamForTest(user)
