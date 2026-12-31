@@ -78,6 +78,22 @@ describe('Blobs integration @blobstorage', () => {
     ])
   })
 
+  it('Uploads more files than the store client has connections', async () => {
+    const connections = 50 // the default of the AWS SDK
+    const streamId = await createStreamForTest(user)
+    const upload = request(app)
+      .post(`/api/stream/${streamId}/blob`)
+      .set('Authorization', `Bearer ${token}`)
+    for (let i = 0; i <= connections; i++) {
+      void upload.attach(`blob${i}`, Buffer.from('content'), `${i}.txt`)
+    }
+    const { status, body } = await upload
+    expect(status).to.equal(201)
+    expect(body.uploadResults.map((r: BlobStorageItem) => r.fileSize)).to.deep.equal(
+      Array(connections + 1).fill('content'.length)
+    )
+  })
+
   it('Errors for too big files, file is deleted', async () => {
     const streamId = await createStreamForTest(user)
     const response = await request(app)

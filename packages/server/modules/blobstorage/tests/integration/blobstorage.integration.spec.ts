@@ -369,8 +369,8 @@ describe('Blob storage @blobstorage', () => {
     const [blob] = await createBlobs({ streamId, number: 1 })
     const blobId = blob.id
     const fileSize = 12345
-    const getObjectAttributes = async () => ({ fileSize })
-    const markResult = await markUploadSuccess(getObjectAttributes, streamId, blobId)
+    const getStoredMetadata = async () => ({ contentLength: fileSize, eTag: undefined })
+    const markResult = await markUploadSuccess(getStoredMetadata, streamId, blobId)
     expect(markResult).to.deep.equal({
       blobId,
       fileName: blob.fileName,

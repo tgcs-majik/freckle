@@ -2,7 +2,6 @@ import type { ObjectStorage } from '@/modules/blobstorage/clients/objectStorage'
 import type {
   DeleteObject,
   EnsureStorageAccess,
-  GetObjectAttributes,
   GetObjectStream,
   StoreFileStream
 } from '@/modules/blobstorage/domain/storageOperations'
@@ -54,18 +53,6 @@ export const getObjectStreamFactory =
 
     // Apparently not always stream.Readable according to types, but in practice it always is
     return data.Body as stream.Readable
-  }
-
-export const getObjectAttributesFactory =
-  (deps: { storage: ObjectStorage }): GetObjectAttributes =>
-  async ({ objectKey }) => {
-    const { storage } = deps
-    const data = await sendCommand(
-      new GetObjectCommand({ Bucket: storage.bucket, Key: objectKey }),
-      storage
-    )
-
-    return { fileSize: data.ContentLength || 0 }
   }
 
 export const storeFileStreamFactory =
