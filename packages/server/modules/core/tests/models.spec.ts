@@ -1,5 +1,3 @@
-import type { BasicTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
-import { createTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
 import type { BasicTestUser } from '@/test/authHelper'
 import { createTestUsers } from '@/test/authHelper'
 import type { CreateModelInput } from '@/modules/core/graph/generated/graphql'
@@ -14,19 +12,16 @@ import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { createTestStreams } from '@/test/speckle-helpers/streamHelper'
 import { expect } from 'chai'
 import { omit } from 'lodash-es'
+import { getFeatureFlags } from '@/modules/shared/helpers/envHelper'
 
-describe('Models', () => {
+const { FF_PERSONAL_PROJECTS_LIMITS_ENABLED } = getFeatureFlags()
+
+// With personal project limits on, no model can be added to a personal project
+;(FF_PERSONAL_PROJECTS_LIMITS_ENABLED ? describe.skip : describe)('Models', () => {
   const me: BasicTestUser = {
     name: 'hello itsa me',
     email: '',
     id: ''
-  }
-
-  const workspace: BasicTestWorkspace = {
-    id: '',
-    slug: '',
-    ownerId: '',
-    name: 'private workspace'
   }
 
   const myPrivateStream: BasicTestStream = {
@@ -39,10 +34,6 @@ describe('Models', () => {
   before(async () => {
     await beforeEachContext()
     await createTestUsers([me])
-
-    // workspace, to avoid personal project limits
-    await createTestWorkspace(workspace, me)
-    myPrivateStream.workspaceId = workspace.id
 
     await createTestStreams([[myPrivateStream, me]])
   })

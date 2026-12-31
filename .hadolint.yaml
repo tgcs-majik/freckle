@@ -1,0 +1,5 @@
+# apt package versions are not pinned: Debian and Ubuntu drop old versions from their
+# repositories, so a pinned version stops installing and breaks the image build.
+# Base images are pinned by digest instead.
+ignored:
+  - DL3008

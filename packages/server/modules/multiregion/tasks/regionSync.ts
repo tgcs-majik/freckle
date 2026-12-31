@@ -17,15 +17,6 @@ import {
   getAllProjectsChecksumFactory,
   getAllProjectsFactory
 } from '@/modules/core/repositories/projects'
-import {
-  bulkUpsertWorkspacesFactory,
-  getAllWorkspaceChecksumFactory,
-  getAllWorkspacesFactory
-} from '@/modules/workspaces/repositories/workspaces'
-import type {
-  BulkUpsertWorkspaces,
-  GetAllWorkspaces
-} from '@/modules/workspaces/domain/operations'
 import type {
   BulkUpsertUsers,
   GetAllUsers
@@ -63,36 +54,6 @@ export const copyAllUsersAcrossRegionsFactory =
     } while (cursor && items.length)
 
     logger.info('Finished user sync')
-  }
-
-export const copyAllWorkspacesAcrossRegionsFactory =
-  (deps: {
-    getAllWorkspaces: GetAllWorkspaces
-    bulkUpsertWorkspaces: BulkUpsertWorkspaces
-  }): (({ logger }: { logger: Logger }) => Promise<void>) =>
-  async ({ logger }) => {
-    logger.info('Started workspace sync')
-
-    let cursor = null
-    let items = []
-    let iterationCount = 0
-    do {
-      if (iterationCount++ >= MAX_ITERATIONS) {
-        logger.error(`Reached max iteration limit of ${MAX_ITERATIONS}.`)
-        break
-      }
-
-      const batchedWorkspaces = await deps.getAllWorkspaces({
-        cursor,
-        limit: BATCH_SIZE
-      })
-      cursor = batchedWorkspaces.cursor
-      items = batchedWorkspaces.items
-
-      await deps.bulkUpsertWorkspaces({ workspaces: items })
-    } while (cursor && items.length)
-
-    logger.info('Finished workspace sync')
   }
 
 export const copyAllProjectsAcrossRegionsFactory =
@@ -158,23 +119,6 @@ const autoSyncRegions = async ({
     })
 
     await copyAllUsersAcrossRegions({ logger })
-  }
-
-  for (const { regionKey, client: regionDb } of allRegions) {
-    const [mainDbChecksum, regionDbChecksum] = await Promise.all([
-      getAllWorkspaceChecksumFactory({ db: mainDb })(),
-      getAllWorkspaceChecksumFactory({ db: regionDb })()
-    ])
-    if (mainDbChecksum === regionDbChecksum) continue
-
-    logger.error({ regionKey, entity: 'workspaces' }, `Cross-region mismatch`)
-
-    const copyAllWorkspacesAcrossRegions = copyAllWorkspacesAcrossRegionsFactory({
-      getAllWorkspaces: getAllWorkspacesFactory({ db: mainDb }), // important: main -> region
-      bulkUpsertWorkspaces: bulkUpsertWorkspacesFactory({ db: regionDb })
-    })
-
-    await copyAllWorkspacesAcrossRegions({ logger })
   }
 
   for (const { regionKey, client: regionDb } of allRegions) {

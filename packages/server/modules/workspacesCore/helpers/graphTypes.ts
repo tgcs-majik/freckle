@@ -1,7 +1,5 @@
 import type { MutationsObjectGraphQLReturn } from '@/modules/core/helpers/graphTypes'
 import type { LimitedUserRecord } from '@/modules/core/helpers/types'
-import type { WorkspaceSsoProviderRecord } from '@/modules/workspaces/domain/sso/types'
-import type { WorkspaceTeamMember } from '@/modules/workspaces/domain/types'
 import type {
   LimitedWorkspace,
   Workspace,
@@ -13,7 +11,6 @@ export type WorkspaceGraphQLReturn = Workspace
 export type WorkspaceJoinRequestGraphQLReturn = WorkspaceJoinRequest
 export type LimitedWorkspaceJoinRequestGraphQLReturn = WorkspaceJoinRequest
 export type WorkspaceBillingGraphQLReturn = { parent: Workspace }
-export type WorkspaceSsoGraphQLReturn = WorkspaceSsoProviderRecord
 export type WorkspaceMutationsGraphQLReturn = MutationsObjectGraphQLReturn
 export type WorkspaceJoinRequestMutationsGraphQLReturn = MutationsObjectGraphQLReturn
 export type WorkspaceInviteMutationsGraphQLReturn = MutationsObjectGraphQLReturn
@@ -39,10 +36,7 @@ export type PendingWorkspaceCollaboratorGraphQLReturn = {
   token?: string
 }
 
-export type WorkspaceCollaboratorGraphQLReturn = WorkspaceTeamMember
-
 export type LimitedWorkspaceGraphQLReturn = LimitedWorkspace
-export type LimitedWorkspaceCollaboratorGraphQLReturn = WorkspaceTeamMember
 
 export type WorkspacePermissionChecksGraphQLReturn = {
   workspaceId: string

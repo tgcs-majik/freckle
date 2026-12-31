@@ -7,8 +7,7 @@ dotenv.config({ path: `./.env` })
 const Environment = require('@speckle/shared/environment')
 const featureFlags = Environment.getFeatureFlags()
 const ignore = [
-  ...(!featureFlags.FF_AUTOMATE_MODULE_ENABLED ? ['modules/automate/**/*'] : []),
-  ...(!featureFlags.FF_WORKSPACES_MODULE_ENABLED ? ['modules/workspaces/**/*'] : [])
+  ...(!featureFlags.FF_AUTOMATE_MODULE_ENABLED ? ['modules/automate/**/*'] : [])
 ]
 
 /** @type {import("mocha").MochaOptions} */

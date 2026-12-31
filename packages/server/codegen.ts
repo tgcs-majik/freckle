@@ -116,8 +116,6 @@ const config: CodegenConfig = {
             '@/modules/automate/helpers/graphTypes#UserAutomateInfoGraphQLReturn',
           Workspace:
             '@/modules/workspacesCore/helpers/graphTypes#WorkspaceGraphQLReturn',
-          WorkspaceSso:
-            '@/modules/workspacesCore/helpers/graphTypes#WorkspaceSsoGraphQLReturn',
           WorkspaceMutations:
             '@/modules/workspacesCore/helpers/graphTypes#WorkspaceMutationsGraphQLReturn',
           WorkspaceJoinRequestMutations:
@@ -130,18 +128,10 @@ const config: CodegenConfig = {
             '@/modules/gatekeeperCore/helpers/graphTypes#WorkspacePlanUsageGraphQLReturn',
           WorkspaceProjectMutations:
             '@/modules/workspacesCore/helpers/graphTypes#WorkspaceProjectMutationsGraphQLReturn',
-          WorkspaceBillingMutations:
-            '@/modules/gatekeeper/helpers/graphTypes#WorkspaceBillingMutationsGraphQLReturn',
           PendingWorkspaceCollaborator:
             '@/modules/workspacesCore/helpers/graphTypes#PendingWorkspaceCollaboratorGraphQLReturn',
-          WorkspaceCollaborator:
-            '@/modules/workspacesCore/helpers/graphTypes#WorkspaceCollaboratorGraphQLReturn',
           LimitedWorkspace:
             '@/modules/workspacesCore/helpers/graphTypes#LimitedWorkspaceGraphQLReturn',
-          LimitedWorkspaceCollaborator:
-            '@/modules/workspacesCore/helpers/graphTypes#LimitedWorkspaceCollaboratorGraphQLReturn',
-          WorkspaceSubscriptionSeats:
-            '@/modules/gatekeeper/helpers/graphTypes#WorkspaceSubscriptionSeatsGraphQLReturn',
           WorkspaceJoinRequest:
             '@/modules/workspacesCore/helpers/graphTypes#WorkspaceJoinRequestGraphQLReturn',
           LimitedWorkspaceJoinRequest:
@@ -173,8 +163,6 @@ const config: CodegenConfig = {
           ServerRegionItem:
             '@/modules/multiregion/helpers/graphTypes#ServerRegionItemGraphQLReturn',
           Price: '@/modules/gatekeeperCore/helpers/graphTypes#PriceGraphQLReturn',
-          WorkspaceSubscription:
-            '@/modules/gatekeeper/helpers/graphTypes#WorkspaceSubscriptionGraphQLReturn',
           UserMeta: '@/modules/core/helpers/graphTypes#UserMetaGraphQLReturn',
           ProjectPermissionChecks:
             '@/modules/core/helpers/graphTypes#ProjectPermissionChecksGraphQLReturn',

@@ -484,9 +484,6 @@ type ProjectRole {
   project: Project!
 }
 
-"""
-Overridden by `WorkspaceCollaboratorGraphQLReturn`
-"""
 type WorkspaceCollaborator {
   id: ID!
   role: String!

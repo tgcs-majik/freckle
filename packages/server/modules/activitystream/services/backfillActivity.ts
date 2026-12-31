@@ -1,6 +1,5 @@
 import { Activity as ActivityModel, StreamAcl } from '@/modules/core/dbSchema'
 import type { StreamAclRecord } from '@/modules/core/helpers/types'
-import type { SubscriptionData } from '@/modules/gatekeeper/domain/billing'
 import type { WorkspaceSeat } from '@/modules/workspacesCore/domain/types'
 import { WorkspaceSeats } from '@/modules/workspacesCore/helpers/db'
 import type {
@@ -99,7 +98,7 @@ type PlanSubscriptionPair = {
   name: WorkspacePlans
   status: WorkspacePlanStatuses
   billingInterval: WorkspacePlanBillingIntervals
-  subscriptionData: SubscriptionData
+  subscriptionData: { products: { quantity: number }[] }
   createdAt: Date
 }
 

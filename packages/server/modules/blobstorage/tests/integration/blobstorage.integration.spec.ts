@@ -32,8 +32,6 @@ import {
 import { expect } from 'chai'
 import type { UploadFileStream } from '@/modules/blobstorage/domain/operations'
 import type { BlobStorageItem } from '@/modules/blobstorage/domain/types'
-import type { BasicTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
-import { createTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
 import { waitForRegionUser } from '@/test/speckle-helpers/regions'
 import { getProjectObjectStorage } from '@/modules/multiregion/utils/blobStorageSelector'
 import { BlobUploadStatus } from '@speckle/shared/blobs'
@@ -149,22 +147,12 @@ describe('Blob storage @blobstorage', () => {
       id: ''
     }
 
-    const testWorkspace1: BasicTestWorkspace = {
-      name: 'Blob Test Workspace #1',
-      ownerId: '',
-      id: '',
-      slug: ''
-    }
-
     let testStreamBlob1: BlobStorageItem
 
     before(async () => {
       // Insert blob
       await createTestUser(testUser1)
       await waitForRegionUser(testUser1)
-      await createTestWorkspace(testWorkspace1, testUser1)
-
-      testStream1.workspaceId = testWorkspace1.id
       await createTestStream(testStream1, testUser1)
       testStreamBlob1 = await upsertBlob({
         id: cryptoRandomString({ length: 10 }),

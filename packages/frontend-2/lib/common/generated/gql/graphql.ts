@@ -5714,7 +5714,6 @@ export type WorkspaceBillingMutationsUpgradePlanArgs = {
   input: UpgradePlanInput;
 };
 
-/** Overridden by `WorkspaceCollaboratorGraphQLReturn` */
 export type WorkspaceCollaborator = {
   __typename?: 'WorkspaceCollaborator';
   email?: Maybe<Scalars['String']['output']>;

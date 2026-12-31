@@ -1,6 +1,6 @@
 import { UserInputError } from '@/modules/core/errors/userinput'
 import type { GraphQLContext } from '@/modules/shared/helpers/typeHelper'
-import { WorkspaceNotFoundError } from '@/modules/workspaces/errors/workspace'
+import { WorkspaceNotFoundError } from '@/modules/workspacesCore/errors'
 import type { Workspace } from '@/modules/workspacesCore/domain/types'
 
 export const parseWorkspaceIdentifier = async (

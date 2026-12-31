@@ -9,6 +9,12 @@ export class SsoSessionMissingOrExpiredError extends BaseError<{
   static statusCode = 401
 }
 
+export class WorkspaceNotFoundError extends BaseError {
+  static defaultMessage = 'Workspace not found'
+  static code = 'WORKSPACE_NOT_FOUND_ERROR'
+  static statusCode = 404
+}
+
 export class WorkspaceRequiredError extends BaseError {
   static defaultMessage = 'This action requires a workspace.'
   static code = 'WORKSPACE_REQUIRED_ERROR'

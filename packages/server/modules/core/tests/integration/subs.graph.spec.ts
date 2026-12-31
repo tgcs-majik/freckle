@@ -50,8 +50,6 @@ import {
 import { deleteAllResourceInvitesFactory } from '@/modules/serverinvites/repositories/serverInvites'
 import { authorizeResolver } from '@/modules/shared'
 import { getEventBus } from '@/modules/shared/services/eventBus'
-import type { BasicTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
-import { createTestWorkspace } from '@/modules/workspaces/tests/helpers/creation'
 import { itEach } from '@/test/assertionHelper'
 import type { BasicTestUser } from '@/test/authHelper'
 import { createTestUser } from '@/test/authHelper'
@@ -79,7 +77,7 @@ import type {
   TestApolloSubscriptionServer
 } from '@/test/graphqlHelper'
 import { testApolloSubscriptionServer } from '@/test/graphqlHelper'
-import { beforeEachContext, getMainTestRegionKey } from '@/test/hooks'
+import { beforeEachContext } from '@/test/hooks'
 import type { BasicTestBranch } from '@/test/speckle-helpers/branchHelper'
 import {
   createTestBranch,
@@ -96,7 +94,7 @@ import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { createTestStreams } from '@/test/speckle-helpers/streamHelper'
 import { faker } from '@faker-js/faker'
 import type { Optional, ServerScope } from '@speckle/shared'
-import { Roles, Scopes, WorkspacePlans } from '@speckle/shared'
+import { Roles, Scopes } from '@speckle/shared'
 import { expect } from 'chai'
 import { deleteProjectAndCommitsFactory } from '@/modules/core/services/projects'
 import { deleteProjectFactory } from '@/modules/core/repositories/projects'
@@ -235,31 +233,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
   const isMultiRegion = isMultiRegionTestMode()
 
   describe(`W/${!isMultiRegion ? 'o' : ''} @multiregion`, () => {
-    const myMainWorkspace: BasicTestWorkspace = {
-      id: '',
-      ownerId: '',
-      slug: '',
-      name: 'My Main Workspace'
-    }
-    const otherGuysWorkspace: BasicTestWorkspace = {
-      id: '',
-      ownerId: '',
-      slug: '',
-      name: 'Other Guys Workspace'
-    }
-
     before(async () => {
-      await Promise.all([
-        createTestWorkspace(myMainWorkspace, me, {
-          regionKey: isMultiRegion ? getMainTestRegionKey() : undefined,
-          addPlan: WorkspacePlans.Pro
-        }),
-        createTestWorkspace(otherGuysWorkspace, otherGuy, {
-          regionKey: isMultiRegion ? getMainTestRegionKey() : undefined,
-          addPlan: WorkspacePlans.Pro
-        })
-      ])
-
       await waitForRegionUsers([me, otherGuy])
     })
 
@@ -274,7 +248,6 @@ describe('Core GraphQL Subscriptions (New)', () => {
         let testClient: Optional<TestApolloSubscriptionClient> = undefined
 
         before(async () => {
-          randomProject.workspaceId = myMainWorkspace.id
           await createTestStreams([[randomProject, me]])
         })
 
@@ -333,8 +306,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
                 name: 'New Scope Test Project',
                 id: '',
                 ownerId: me.id,
-                isPublic: true,
-                workspaceId: myMainWorkspace.id
+                isPublic: true
               }
 
               await createTestStreams([[newProject, me]])
@@ -423,15 +395,13 @@ describe('Core GraphQL Subscriptions (New)', () => {
           name: 'My New Test1 Project',
           id: '',
           ownerId: me.id,
-          isPublic: true,
-          workspaceId: myMainWorkspace.id
+          isPublic: true
         }
         const otherGuysProj: BasicTestStream = {
           name: 'Other Guys Project',
           id: '',
           ownerId: otherGuy.id,
-          isPublic: true,
-          workspaceId: otherGuysWorkspace.id
+          isPublic: true
         }
         await createTestStreams([
           [myProj, me],
@@ -456,8 +426,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
           name: 'Other Guys Project #1',
           id: '',
           ownerId: otherGuy.id,
-          isPublic: true,
-          workspaceId: otherGuysWorkspace.id
+          isPublic: true
         }
         await createTestStreams([[otherGuysProj, otherGuy]])
 
@@ -503,8 +472,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
           name: 'My New Test2 Project',
           id: '',
           ownerId: me.id,
-          isPublic: true,
-          workspaceId: myMainWorkspace.id
+          isPublic: true
         }
         await createTestStreams([[myProj, me]])
         const deleteProject = await buildDeleteProject({
@@ -548,8 +516,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
           name: 'Other Guys Project #2',
           id: '',
           ownerId: otherGuy.id,
-          isPublic: true,
-          workspaceId: otherGuysWorkspace.id
+          isPublic: true
         }
         await createTestStreams([[otherGuysProj, otherGuy]])
         await addOrUpdateStreamCollaborator(
@@ -595,8 +562,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
           name: 'My New Test3 Project',
           id: '',
           ownerId: me.id,
-          isPublic: true,
-          workspaceId: myMainWorkspace.id
+          isPublic: true
         }
         await createTestStreams([[myProj, me]])
 
@@ -636,8 +602,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
           name: 'My New Test4 Project',
           id: '',
           ownerId: me.id,
-          isPublic: true,
-          workspaceId: myMainWorkspace.id
+          isPublic: true
         }
         await createTestStreams([[myProj, me]])
 
@@ -681,7 +646,6 @@ describe('Core GraphQL Subscriptions (New)', () => {
       }
 
       before(async () => {
-        myVersionProj.workspaceId = myMainWorkspace.id
         await createTestStreams([[myVersionProj, me]])
       })
 
@@ -845,8 +809,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
           name: 'Other Guys Project #3',
           id: '',
           ownerId: otherGuy.id,
-          isPublic: false,
-          workspaceId: otherGuysWorkspace.id
+          isPublic: false
         }
         await createTestStreams([[otherGuysProj, otherGuy]])
 
@@ -902,7 +865,6 @@ describe('Core GraphQL Subscriptions (New)', () => {
       }
 
       before(async () => {
-        myModelProj.workspaceId = myMainWorkspace.id
         await createTestStreams([[myModelProj, me]])
       })
 
@@ -1090,8 +1052,7 @@ describe('Core GraphQL Subscriptions (New)', () => {
           name: 'Other Guys Project #3',
           id: '',
           ownerId: otherGuy.id,
-          isPublic: false,
-          workspaceId: otherGuysWorkspace.id
+          isPublic: false
         }
         await createTestStreams([[otherGuysProj, otherGuy]])
 

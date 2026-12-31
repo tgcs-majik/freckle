@@ -31,7 +31,11 @@ import type {
 } from '@/modules/core/graph/helpers/directiveHelper'
 import type { AppMocksConfig } from '@/modules/mocks'
 import type { SpeckleModuleMocksConfig } from '@/modules/shared/helpers/mocks'
-import { LoaderConfigurationError, LogicError } from '@/modules/shared/errors'
+import {
+  LoaderConfigurationError,
+  LogicError,
+  MisconfiguredEnvironmentError
+} from '@/modules/shared/errors'
 import type { Registry } from 'prom-client'
 import type {
   defineModuleLoaders,
@@ -84,13 +88,24 @@ async function autoloadFromDirectory(dirPath: string) {
   return results
 }
 
-const getEnabledModuleNames = () => {
-  const {
-    FF_AUTOMATE_MODULE_ENABLED,
-    FF_GENDOAI_MODULE_ENABLED,
-    FF_WORKSPACES_MODULE_ENABLED,
-    FF_GATEKEEPER_MODULE_ENABLED
-  } = getFeatureFlags()
+const removedModuleFlags = [
+  'FF_WORKSPACES_MODULE_ENABLED',
+  'FF_GATEKEEPER_MODULE_ENABLED'
+] as const
+
+export const getEnabledModuleNames = (flags = getFeatureFlags()) => {
+  // The workspaces and gatekeeper modules are not part of this repository, so the
+  // server cannot honour a flag that asks for one of them and must not start with it
+  const removed = removedModuleFlags.filter((flag) => flags[flag])
+  if (removed.length) {
+    throw new MisconfiguredEnvironmentError(
+      `${removed.join(
+        ', '
+      )} cannot be enabled: this server has no workspaces or gatekeeper module`
+    )
+  }
+
+  const { FF_AUTOMATE_MODULE_ENABLED, FF_GENDOAI_MODULE_ENABLED } = flags
   const moduleNames = [
     'acc',
     'accessrequests',
@@ -120,9 +135,6 @@ const getEnabledModuleNames = () => {
   // TODO: add acc with feature flag?
   if (FF_AUTOMATE_MODULE_ENABLED) moduleNames.push('automate')
   if (FF_GENDOAI_MODULE_ENABLED) moduleNames.push('gendo')
-  // the order of the event listeners matters
-  if (FF_GATEKEEPER_MODULE_ENABLED) moduleNames.push('gatekeeper')
-  if (FF_WORKSPACES_MODULE_ENABLED) moduleNames.push('workspaces')
   return moduleNames
 }
 

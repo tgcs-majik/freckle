@@ -1,5 +1,8 @@
-import type { WorkspaceSeat } from '@/modules/gatekeeper/domain/billing'
-import type { Workspace, WorkspaceAcl } from '@/modules/workspacesCore/domain/types'
+import type {
+  Workspace,
+  WorkspaceAcl,
+  WorkspaceSeat
+} from '@/modules/workspacesCore/domain/types'
 import type { Nullable } from '@speckle/shared'
 
 export const workspaceEventNamespace = 'workspace' as const

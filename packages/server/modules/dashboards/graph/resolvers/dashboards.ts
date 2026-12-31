@@ -14,8 +14,7 @@ import {
   updateDashboardFactory,
   deleteDashboardFactory
 } from '@/modules/dashboards/services/management'
-import { WorkspaceNotFoundError } from '@/modules/workspaces/errors/workspace'
-import { toLimitedWorkspace } from '@/modules/workspaces/domain/logic'
+import { WorkspaceNotFoundError } from '@/modules/workspacesCore/errors'
 import { removeNullOrUndefinedKeys } from '@speckle/shared'
 import { getFeatureFlags } from '@speckle/shared/environment'
 import { DashboardsModuleDisabledError } from '@/modules/dashboards/errors/dashboards'
@@ -64,7 +63,8 @@ const resolvers: Resolvers = {
         throw new WorkspaceNotFoundError()
       }
 
-      return toLimitedWorkspace(workspace)
+      // GraphQL only exposes the LimitedWorkspace fields of this record
+      return workspace
     }
   },
   Workspace: {
