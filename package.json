@@ -43,6 +43,7 @@
     "eslint:projectwide": "node ./utils/eslint-projectwide.mjs",
     "test:repo": "node --test --test-force-exit \"tests/repo/*.test.mjs\"",
     "test:images": "node --test \"tests/images/*.test.mjs\"",
+    "test:full-stack": "node --test \"tests/full-stack/*.test.mjs\"",
     "helm:jsonschema:generate": "./utils/helm/update-schema-json.sh",
     "npkill": "npkill"
   },
@@ -66,6 +67,7 @@
     "lockfile": "^1.0.4",
     "npkill": "^0.12.2",
     "pino-pretty": "^9.1.1",
+    "playwright": "1.66.1",
     "prettier": "^2.5.1",
     "ts-node": "^10.9.1",
     "tsconfig-paths": "^4.0.0",

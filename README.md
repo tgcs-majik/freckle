@@ -72,6 +72,18 @@ After this, you can use the scripts in the individual packages or run them all i
 For development you'll also want to run `yarn dev:docker:up` which will start up the docker containers you will need
 to be able to run the apps on your machine.
 
+### The whole server
+
+To build and start everything in containers, without the development tools:
+
+```bash
+docker compose -f docker-compose-deps.yml -f docker-compose-speckle.yml up --build --wait \
+  speckle-ingress preview-service webhook-service ifc-import-server
+```
+
+The server is then at <http://127.0.0.1>. `yarn test:full-stack` starts the same services under another name and on
+other ports, uses the server in a browser, and removes them again. Install that browser once with `yarn playwright install chromium`.
+
 ## IDE
 
 The suggested IDE for working in this repo is VSCode, because the repo has special configs to improve the DX there (auto-format & auto-lint, recommended extensions etc.).

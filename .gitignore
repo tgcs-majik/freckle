@@ -12,6 +12,7 @@ packages/*/dist-cjs
 *.crt
 .nyc_output
 coverage/
+tests/full-stack/results/
 .idea
 
 **/.DS_Store

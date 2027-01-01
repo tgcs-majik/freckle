@@ -29266,6 +29266,26 @@ __metadata:
   languageName: node
   linkType: hard
 
+"playwright-core@npm:1.66.1":
+  version: 1.66.1
+  resolution: "playwright-core@npm:1.66.1"
+  bin:
+    playwright-core: cli.js
+  checksum: 10/0211da43a7dcc60b3b4d15cd730ca9d550f2be1fff593a2c29a7db1f7900056d56afd14cc9a201c6e0f3545144f9d2799bca79adf660f3aeb7dbda26a41c685a
+  languageName: node
+  linkType: hard
+
+"playwright@npm:1.66.1":
+  version: 1.66.1
+  resolution: "playwright@npm:1.66.1"
+  dependencies:
+    playwright-core: "npm:1.66.1"
+  bin:
+    playwright: cli.js
+  checksum: 10/d4c0668f9482bb1454f709560c89b8d0eddb862b3c3db84e11e16a8cd0515c0f774363e2200d9ae216fccd6d9e9127dbd9562a4779ec6b0488af8c821ce0773d
+  languageName: node
+  linkType: hard
+
 "playwright@npm:^1.14.0":
   version: 1.27.1
   resolution: "playwright@npm:1.27.1"
@@ -31938,6 +31958,7 @@ __metadata:
     node-gyp: "npm:^11.4.2"
     npkill: "npm:^0.12.2"
     pino-pretty: "npm:^9.1.1"
+    playwright: "npm:1.66.1"
     prettier: "npm:^2.5.1"
     ts-node: "npm:^10.9.1"
     tsconfig-paths: "npm:^4.0.0"

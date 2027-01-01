@@ -1,3 +1,5 @@
+# The server itself. It needs the services in docker-compose-deps.yml. Start both with:
+#   docker compose -f docker-compose-deps.yml -f docker-compose-speckle.yml up --build --wait
 services:
   speckle-ingress:
     build:
@@ -6,14 +8,30 @@ services:
     platform: linux/amd64
     image: speckle/speckle-docker-compose-ingress:local
     restart: always
+    healthcheck:
+      # any answer will do: what is behind nginx has its own health checks
+      test:
+        [
+          'CMD',
+          'curl',
+          '--silent',
+          '--output',
+          '/dev/null',
+          'http://127.0.0.1:8080/50x.html'
+        ]
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+      start_interval: 2s
     ports:
       - '0.0.0.0:80:8080'
     environment:
       FILE_SIZE_LIMIT_MB: '100'
       NGINX_ENVSUBST_OUTPUT_DIR: '/etc/nginx'
     depends_on:
-      - speckle-server
-      - speckle-frontend-2
+      speckle-server: { condition: service_healthy }
+      speckle-frontend-2: { condition: service_healthy }
 
   speckle-frontend-2:
     build:
@@ -22,6 +40,17 @@ services:
     platform: linux/amd64
     image: speckle/speckle-frontend-2:local
     restart: always
+    healthcheck:
+      test:
+        - CMD
+        - /nodejs/bin/node
+        - -e
+        - "fetch('http://127.0.0.1:8080/api/status').then(({ ok }) => process.exit(ok ? 0 : 1), () => process.exit(1))"
+      interval: 10s
+      timeout: 10s
+      retries: 3
+      start_period: 90s
+      start_interval: 2s
     environment:
       NUXT_PUBLIC_SERVER_NAME: 'local'
       #TODO: Change this to the URL of your server. This is the URL of the server as accessed by users.
@@ -38,8 +67,8 @@ services:
       NUXT_PUBLIC_FF_LARGE_FILE_IMPORTS_ENABLED: 'true'
       NUXT_PUBLIC_FF_NEXT_GEN_FILE_IMPORTER_ENABLED: 'true'
     depends_on:
-      - speckle-server
-      # - redis
+      speckle-server: { condition: service_healthy }
+      redis: { condition: service_healthy }
 
   speckle-server:
     build:
@@ -58,6 +87,7 @@ services:
       timeout: 10s
       retries: 3
       start_period: 90s
+      start_interval: 2s
     environment:
       # TODO. Change this to the url of your server. This is the URL of the server as accessed by users.
       CANONICAL_URL: 'http://127.0.0.1'
@@ -104,10 +134,9 @@ services:
       FF_NEXT_GEN_FILE_IMPORTER_ENABLED: 'true'
 
     depends_on:
-      []
-      # - garage
-      # - redis
-      # - postgres
+      garage: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      postgres: { condition: service_healthy }
 
   preview-service:
     build:
@@ -125,8 +154,7 @@ services:
       LOG_PRETTY: 'true'
       REDIS_URL: 'redis://redis'
     depends_on:
-      []
-      # - redis
+      redis: { condition: service_healthy }
 
   webhook-service:
     build:
@@ -140,8 +168,9 @@ services:
       LOG_PRETTY: 'true'
       PG_CONNECTION_STRING: 'postgres://speckle:speckle@postgres/speckle'
     depends_on:
-      - speckle-server
-      # - postgres
+      # the server creates the tables that this service reads
+      speckle-server: { condition: service_healthy }
+      postgres: { condition: service_healthy }
 
   ifc-import-server:
     build:
@@ -155,5 +184,6 @@ services:
       LOG_PRETTY: 'true'
       FILEIMPORT_QUEUE_POSTGRES_URL: 'postgresql://speckle:speckle@postgres/speckle'
     depends_on:
-      - speckle-server
-      # - postgres
+      # the server creates the tables that this service reads
+      speckle-server: { condition: service_healthy }
+      postgres: { condition: service_healthy }
