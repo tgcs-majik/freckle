@@ -1,8 +1,10 @@
 import type { ApiTokenRecord } from '@/modules/auth/repositories'
 import type { DashboardApiTokenRecord } from '@/modules/dashboards/domain/tokens/types'
-import { DashboardMalformedTokenError } from '@/modules/dashboards/errors/dashboards'
+import {
+  DashboardMalformedTokenError,
+  DashboardNotFoundError
+} from '@/modules/dashboards/errors/dashboards'
 import { createDashboardTokenFactory } from '@/modules/dashboards/services/tokens'
-import { DashboardNotFoundError } from '@speckle/shared/authz'
 import { expect } from 'chai'
 import cryptoRandomString from 'crypto-random-string'
 
@@ -45,7 +47,7 @@ describe('createDashboardTokenFactory returns a function, that', () => {
         expect.fail()
       }
     })
-    expect(createDashboardToken({ dashboardId, userId })).to.eventually.throw(
+    await expect(createDashboardToken({ dashboardId, userId })).to.be.rejectedWith(
       DashboardNotFoundError
     )
   })
@@ -72,7 +74,7 @@ describe('createDashboardTokenFactory returns a function, that', () => {
         expect.fail()
       }
     })
-    expect(createDashboardToken({ dashboardId, userId })).to.eventually.throw(
+    await expect(createDashboardToken({ dashboardId, userId })).to.be.rejectedWith(
       DashboardMalformedTokenError
     )
   })

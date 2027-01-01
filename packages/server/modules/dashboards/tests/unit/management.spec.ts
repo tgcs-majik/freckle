@@ -2,7 +2,7 @@ import {
   deleteDashboardFactory,
   updateDashboardFactory
 } from '@/modules/dashboards/services/management'
-import { DashboardNotFoundError } from '@speckle/shared/authz'
+import { DashboardNotFoundError } from '@/modules/dashboards/errors/dashboards'
 import { expect } from 'chai'
 import cryptoRandomString from 'crypto-random-string'
 import type { Dashboard } from '@/modules/dashboards/domain/types'
@@ -72,7 +72,7 @@ describe('updateDashboardFactory returns a function, that', () => {
         expect.fail()
       }
     })
-    expect(updateDashboard({ id: '' })).to.eventually.throw(DashboardNotFoundError)
+    await expect(updateDashboard({ id: '' })).to.be.rejectedWith(DashboardNotFoundError)
   })
   it('does not affect tokens if projectIds are not changing', async () => {
     const dashboard = buildTestDashboard()
@@ -186,6 +186,6 @@ describe('deleteDashboardFactory returns a function, that', () => {
     const deleteDashboard = deleteDashboardFactory({
       deleteDashboard: async () => 0
     })
-    expect(deleteDashboard({ id: '' })).to.eventually.throw(DashboardNotFoundError)
+    await expect(deleteDashboard({ id: '' })).to.be.rejectedWith(DashboardNotFoundError)
   })
 })
