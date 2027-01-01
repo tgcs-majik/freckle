@@ -10,7 +10,8 @@ import { parse } from 'yaml'
 const root = join(import.meta.dirname, '../..')
 const read = (path) => readFileSync(join(root, path), 'utf8')
 
-const { ports, environment } = parse(read('docker-compose-deps.yml')).services.garage
+const { ports, environment, ...service } = parse(read('docker-compose-deps.yml'))
+  .services.garage
 const [, address, containerPort] = ports[0].match(/^(.+):(\d+)$/)
 const store = {
   endpoint: `http://${address}`,
@@ -21,6 +22,16 @@ const store = {
 test('the store has keys that Garage accepts', () => {
   assert.match(store.accessKey, /^GK[0-9a-f]{32}$/)
   assert.match(store.secretKey, /^[0-9a-f]{64}$/)
+})
+
+test('the store can change nothing but its data', () => {
+  assert.equal(service.read_only, true)
+  assert.deepEqual(service.cap_drop, ['ALL'])
+  assert.equal(service.cap_add, undefined)
+  assert.equal(service.privileged, undefined)
+  assert.deepEqual(service.security_opt, ['no-new-privileges:true'])
+  const writable = service.volumes.filter((volume) => !volume.endsWith(':ro'))
+  assert.deepEqual(writable, ['garage-data:/data'])
 })
 
 test('the example environment of the server points at the store', () => {
