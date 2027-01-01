@@ -7,7 +7,6 @@ import type {
 import type { BatchedSelectOptions } from '@/modules/shared/helpers/dbHelper'
 import type { MaybeNullOrUndefined, Nullable, Optional } from '@speckle/shared'
 import type { Knex } from 'knex'
-import type stream from 'node:stream'
 
 export type GetStreamObjects = (
   streamId: string,
@@ -49,25 +48,24 @@ export type StoreObjectsIfNotFound = (
 export type GetObjectChildrenStream = (params: {
   streamId: string
   objectId: string
-}) => Promise<stream.PassThrough & AsyncIterable<{ dataText: string; id: string }>>
+}) => Promise<AsyncIterable<{ dataText: string; id: string }>>
 
 export type GetObjectsStream = (params: {
   streamId: string
   objectIds: string[]
 }) => Promise<
-  stream.PassThrough &
-    AsyncIterable<
-      {
-        dataText: string
-      } & Pick<
-        SpeckleObject,
-        | 'id'
-        | 'speckleType'
-        | 'totalChildrenCount'
-        | 'totalChildrenCountByDepth'
-        | 'createdAt'
-      >
+  AsyncIterable<
+    {
+      dataText: string
+    } & Pick<
+      SpeckleObject,
+      | 'id'
+      | 'speckleType'
+      | 'totalChildrenCount'
+      | 'totalChildrenCountByDepth'
+      | 'createdAt'
     >
+  >
 >
 
 export type GetObjectChildren = (params: {

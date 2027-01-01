@@ -445,6 +445,16 @@ describe('Upload/Download Routes @api-rest', () => {
 
     expect(response).to.have.status(400)
   })
+  ;['null', '{"length":4000000000}', '[1]'].forEach((objects) =>
+    it(`Should return status code 400 when the list of objects is ${objects}`, async () => {
+      const response = await request(app)
+        .post(`/api/getobjects/${testStream.id}`)
+        .set('Authorization', tokenUserA)
+        .send({ objects })
+
+      expect(response).to.have.status(400)
+    })
+  )
 
   it('Should properly check if the server has a list of objects', async () => {
     const objectIds: string[] = []
