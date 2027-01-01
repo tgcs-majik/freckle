@@ -45,7 +45,10 @@ export const getObjectStorage = (params: GetObjectStorageParams): ObjectStorage 
     credentials,
     endpoint,
     region,
-    forcePathStyle: true
+    forcePathStyle: true,
+    // By default the SDK signs the checksum of an empty file into upload URLs. Garage and MinIO
+    // ignore it, but it is wrong for every real file, so another store may refuse the upload.
+    requestChecksumCalculation: 'WHEN_REQUIRED'
   }
   const client = new S3Client(config)
   return { client, bucket, params }

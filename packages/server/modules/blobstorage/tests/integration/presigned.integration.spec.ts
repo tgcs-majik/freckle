@@ -95,6 +95,8 @@ describe('Presigned integration @blobstorage', async () => {
       expect(url).to.contain(`/assets/${ownedProject.id}/${blobId}?`)
       expect(url).to.contain(`X-Amz-Expires=${expiryDuration}`)
       expect(url).to.contain('X-Amz-Credential') // we don't need to check the whole url, we can trust S3; only that it appears to be signed
+      // the file is not known yet, so a checksum in the url can only be wrong
+      expect(url.toLowerCase()).to.not.contain('checksum')
 
       const storedBlob = await getBlobMetadata({ blobId, streamId: ownedProject.id })
       expect(storedBlob).to.exist

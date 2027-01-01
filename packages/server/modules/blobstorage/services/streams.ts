@@ -16,29 +16,32 @@ import {
 } from '@/modules/blobstorage/repositories/blobs'
 import { getBlobMetadataFromStorage } from '@/modules/blobstorage/clients/objectStorage'
 import { ensureError } from '@speckle/shared'
+import { BlobUploadStatus } from '@speckle/shared/blobs'
 import { getProjectObjectStorage } from '@/modules/multiregion/utils/blobStorageSelector'
 import { getProjectDbClient } from '@/modules/multiregion/utils/dbSelector'
 import type { Logger } from '@/observability/logging'
-import type { Readable, Writable } from 'stream'
-import { get } from 'lodash-es'
+import { finished, PassThrough, type Readable } from 'stream'
+import { noop } from 'lodash-es'
 import type { UploadResult, ProcessingResult } from '@/modules/blobstorage/domain/types'
-import type { Busboy } from 'busboy'
+import { createBusboy } from '@/modules/blobstorage/rest/busboy'
+import type { Request } from 'express'
 
 type NewFileStreamProcessor = (params: {
-  busboy: Busboy
+  req: Request
   streamId: string
   userId: string
   onFinishAllFileUploads: (results: Array<UploadResult>) => Promise<void>
   onError: (err: unknown) => void
   logger: Logger
-}) => Promise<Writable>
+}) => Promise<void>
 
+/**
+ * Stores every file of a multipart/form-data request
+ */
 export const processNewFileStreamFactory = (): NewFileStreamProcessor => {
   return async (params) => {
-    const { busboy, streamId, userId, onFinishAllFileUploads, onError } = params
-    let { logger } = params
-    const uploadOperations: Record<string, unknown> = {}
-    const finalizePromises: Promise<UploadResult>[] = []
+    const { req, streamId, userId, onFinishAllFileUploads, onError, logger } = params
+    const busboy = createBusboy(req)
 
     const [projectDb, projectStorage] = await Promise.all([
       getProjectDbClient({ projectId: streamId }),
@@ -70,89 +73,83 @@ export const processNewFileStreamFactory = (): NewFileStreamProcessor => {
     })
     const deleteObject = deleteObjectFactory({ storage: projectStorage.private })
 
-    busboy.on(
-      'file',
-      (
-        formKey: string,
-        file: Readable & { truncated?: boolean },
-        info: { filename: string; encoding: string; mimeType: string }
-      ) => {
-        const { filename: fileName } = info
-        const fileType = fileName?.split('.')?.pop()?.toLowerCase().trim()
-        logger = logger.child({ fileName, fileType })
-        const registerUploadResult = (processingPromise: Promise<ProcessingResult>) => {
-          finalizePromises.push(
-            processingPromise.then((resultItem) => ({ ...resultItem, formKey }))
-          )
-        }
-
-        const blobId = crs({ length: 10 })
-        logger = logger.child({ blobId })
-
-        uploadOperations[blobId] = uploadFileStream(
-          { streamId, userId },
-          { blobId, fileName, fileType, fileStream: file }
-        )
-
-        //this file level 'close' is fired when a single file upload finishes
-        //this way individual upload statuses can be updated, when done
-        file.on('close', async () => {
-          //this is handled by the file.on('limit', ...) event
-          if (file.truncated) return
-          await uploadOperations[blobId]
-
-          registerUploadResult(markUploadSuccess(getStoredMetadata, streamId, blobId))
-        })
-
-        file.on('limit', async () => {
-          await uploadOperations[blobId]
-          registerUploadResult(
-            markUploadOverFileSizeLimit(deleteObject, streamId, blobId)
-          )
-        })
-
-        file.on('error', (err: unknown) => {
-          registerUploadResult(
-            markUploadError(
-              deleteObject,
-              streamId,
-              blobId,
-              get(err, 'message') as unknown as string
-            )
-          )
-        })
+    const registerFailure = async (blobId: string, uploadError: string) => {
+      try {
+        await markUploadError(deleteObject, streamId, blobId, uploadError)
+      } catch (err) {
+        // for example because the database refused the file in the first place
+        logger.error({ err, blobId }, 'Could not register that an upload failed.')
       }
-    )
+    }
 
-    busboy.on('finish', async () => {
-      // make sure all upload operations have been awaited,
-      // otherwise the finish even can fire before all async operations finish
-      //resulting in missing return values
-      await Promise.all(Object.values(uploadOperations))
-      // have to make sure all finalize promises have been awaited
-      const uploadResults = await Promise.all(finalizePromises)
-      await onFinishAllFileUploads(uploadResults)
-      return
+    const storeFile = async (
+      file: Readable & { truncated?: boolean },
+      fileName: string
+    ): Promise<ProcessingResult> => {
+      const blobId = crs({ length: 10 })
+      const fileType = fileName?.split('.')?.pop()?.toLowerCase().trim()
+
+      // The store gets a stream of its own, because it destroys it when it fails. Busboy only
+      // goes on to the next file, and to the end of the request, when it can read all of this one.
+      const fileStream = file.pipe(new PassThrough())
+      file.on('error', (err) => fileStream.destroy(err))
+      fileStream.on('error', noop) // uploadFileStream() fails with the same error
+
+      try {
+        await uploadFileStream(
+          { streamId, userId },
+          { blobId, fileName, fileType, fileStream }
+        )
+        return file.truncated
+          ? await markUploadOverFileSizeLimit(deleteObject, streamId, blobId)
+          : await markUploadSuccess(getStoredMetadata, streamId, blobId)
+      } catch (err) {
+        // when the file itself breaks off, the client left or sent a bad request
+        logger[file.errored ? 'info' : 'error'](
+          { err, blobId, fileName, fileType },
+          'Could not store a file.'
+        )
+        file.unpipe(fileStream).resume()
+        const uploadError = 'The file could not be stored'
+        await registerFailure(blobId, uploadError)
+        return {
+          blobId,
+          fileName,
+          fileSize: null,
+          uploadStatus: BlobUploadStatus.Error,
+          uploadError
+        }
+      }
+    }
+
+    const uploads: Promise<UploadResult>[] = []
+    busboy.on('file', (formKey, file, { filename }) => {
+      uploads.push(storeFile(file, filename).then((result) => ({ ...result, formKey })))
     })
 
-    busboy.on('error', async (err) => {
+    try {
+      await new Promise((resolve, reject) => {
+        busboy.on('finish', resolve)
+        busboy.on('error', reject)
+        // pipe() does not tell busboy that the client has left
+        finished(req, (err) => {
+          if (err) busboy.destroy(err)
+        })
+        req.pipe(busboy)
+      })
+    } catch (err) {
       logger.info({ err }, 'Upload request error.')
+      // after a bad part it can still have started on the next file, which now never ends
+      busboy.destroy()
       //delete all started uploads
+      const { message } = ensureError(err, 'Unknown error while uploading blob')
       await Promise.all(
-        Object.keys(uploadOperations).map((blobId) =>
-          markUploadError(
-            deleteObject,
-            streamId,
-            blobId,
-            ensureError(err, 'Unknown error while uploading blob').message
-          )
-        )
+        uploads.map(async (upload) => registerFailure((await upload).blobId, message))
       )
-
       onError(err)
       return
-    })
+    }
 
-    return busboy
+    await onFinishAllFileUploads(await Promise.all(uploads))
   }
 }

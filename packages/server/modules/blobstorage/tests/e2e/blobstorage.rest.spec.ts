@@ -1,5 +1,5 @@
 import { Buffer } from 'node:buffer'
-import { createServer } from 'node:http'
+import { createServer, type IncomingMessage } from 'node:http'
 import { once } from 'node:events'
 import { connect, type AddressInfo } from 'node:net'
 import request from 'supertest'
@@ -21,6 +21,13 @@ import { createTestUser, type BasicTestUser } from '@/test/authHelper'
 import cryptoRandomString from 'crypto-random-string'
 import type { BlobStorageItem } from '@/modules/blobstorage/domain/types'
 import { fileURLToPath } from 'url'
+import type { UploadPartCommandInput } from '@aws-sdk/client-s3'
+import { ListMultipartUploadsCommand, ListObjectsV2Command } from '@aws-sdk/client-s3'
+import type { ObjectStorage } from '@/modules/blobstorage/clients/objectStorage'
+import { getObjectKey } from '@/modules/blobstorage/helpers/blobs'
+import { getProjectObjectStorage } from '@/modules/multiregion/utils/blobStorageSelector'
+import { retry } from '@speckle/shared'
+import { BlobUploadStatus } from '@speckle/shared/blobs'
 
 // The default of the AWS SDK
 const storeConnections = 50
@@ -113,6 +120,204 @@ describe('Blobs integration @blobstorage', () => {
       .get(`/api/stream/${streamId}/blob/${uploadResult.blobId}`)
       .set('Authorization', `Bearer ${token}`)
     expect(blob.status).to.equal(404)
+  })
+
+  describe('when an upload fails', () => {
+    const MB = 1024 * 1024
+    const eventually = (check: () => Promise<void>) => retry(check, 50, 100)
+    let streamId: string
+    let storage: ObjectStorage
+
+    const upload = (...files: Array<[content: Buffer, fileName: string]>) =>
+      files.reduce(
+        (req, [content, fileName]) => req.attach(fileName, content, fileName),
+        request(app)
+          .post(`/api/stream/${streamId}/blob`)
+          .set('Authorization', `Bearer ${token}`)
+      )
+
+    const refuse = (isRefused: (input: UploadPartCommandInput) => boolean) =>
+      storage.client.middlewareStack.add(
+        (next) => async (args) => {
+          if (isRefused(args.input as UploadPartCommandInput))
+            throw new Error('refused by the store')
+          return next(args)
+        },
+        { step: 'initialize', name: 'refuse' }
+      )
+
+    const outcomes = (body: {
+      uploadResults: Array<BlobStorageItem & { formKey: string }>
+    }) => body.uploadResults.map((r) => [r.formKey, r.uploadStatus, r.uploadError])
+
+    const expectNothingStored = async () => {
+      const params = { Bucket: storage.bucket, Prefix: getObjectKey(streamId, '') }
+      const { Uploads = [] } = await storage.client.send(
+        new ListMultipartUploadsCommand(params)
+      )
+      const { Contents = [] } = await storage.client.send(
+        new ListObjectsV2Command(params)
+      )
+      expect({ unfinished: Uploads.length, files: Contents.length }).to.deep.equal({
+        unfinished: 0,
+        files: 0
+      })
+    }
+
+    beforeEach(async () => {
+      streamId = (await createStreamForTest(user))!
+      storage = (await getProjectObjectStorage({ projectId: streamId })).private
+    })
+
+    afterEach(() => storage.client.middlewareStack.remove('refuse'))
+
+    // Each of these would stop the server, but Mocha ignores them
+    const unhandled: unknown[] = []
+    const onUnhandled = (reason: unknown) => unhandled.push(reason)
+    before(() => process.on('unhandledRejection', onUnhandled))
+    after(() => process.off('unhandledRejection', onUnhandled))
+    afterEach(() => expect(unhandled.splice(0)).to.deep.equal([]))
+
+    it('reports a file that the store refuses, and stores the others', async () => {
+      refuse(({ Body }) => Buffer.isBuffer(Body) && Body.toString() === 'bad')
+
+      const { status, body } = await upload(
+        [Buffer.from('bad'), 'bad.txt'],
+        [Buffer.from('good'), 'good.txt']
+      )
+
+      expect(status).to.equal(201)
+      expect(outcomes(body)).to.deep.equal([
+        ['bad.txt', BlobUploadStatus.Error, 'The file could not be stored'],
+        ['good.txt', BlobUploadStatus.Completed, undefined]
+      ])
+    })
+
+    it('reports a big file of which the store refuses a part', async () => {
+      refuse(({ PartNumber }) => PartNumber === 2)
+
+      const { status, body } = await upload([Buffer.alloc(40 * MB), 'big.bin'])
+
+      expect(status).to.equal(201)
+      expect(body.uploadResults).to.have.lengthOf(1)
+      expect(body.uploadResults[0].uploadStatus).to.equal(BlobUploadStatus.Error)
+      await expectNothingStored()
+    })
+
+    /** PostgreSQL has no text with a zero byte in it */
+    const nameThatTheDatabaseRefuses = `filename*=utf-8''a%00b`
+
+    /** Sends the start of an upload, and gives the request as the server sees it */
+    const startUpload = async (fileName: string) => {
+      const server = createServer(app).listen(0)
+      const requested = once(server, 'request') as Promise<[IncomingMessage]>
+      const client = connect((server.address() as AddressInfo).port, '127.0.0.1')
+      client.write(
+        [
+          `POST /api/stream/${streamId}/blob HTTP/1.1`,
+          'Host: 127.0.0.1',
+          `Authorization: Bearer ${token}`,
+          'Content-Type: multipart/form-data; boundary=XXX',
+          `Content-Length: ${40 * MB}`,
+          '',
+          '--XXX',
+          `Content-Disposition: form-data; name="a"; ${fileName}`,
+          '',
+          ''
+        ].join('\r\n')
+      )
+      client.write(Buffer.alloc(18 * MB))
+      const [serverRequest] = await requested
+      return { client, serverRequest, server }
+    }
+
+    it('reports a file that the database refuses, and stores the others', async () => {
+      const { status, body } = await request(app)
+        .post(`/api/stream/${streamId}/blob`)
+        .set('Authorization', `Bearer ${token}`)
+        .set('Content-type', 'multipart/form-data; boundary=XXX')
+        .send(
+          [
+            '--XXX',
+            `Content-Disposition: form-data; name="a"; ${nameThatTheDatabaseRefuses}`,
+            '',
+            'content',
+            '--XXX',
+            'Content-Disposition: form-data; name="b"; filename="b.bin"',
+            '',
+            'content',
+            '--XXX--',
+            ''
+          ].join('\r\n')
+        )
+
+      expect(status).to.equal(201)
+      expect(outcomes(body)).to.deep.equal([
+        ['a', BlobUploadStatus.Error, 'The file could not be stored'],
+        ['b', BlobUploadStatus.Completed, undefined]
+      ])
+    })
+
+    it('answers when a file follows a bad part', async () => {
+      const { client, server } = await startUpload(
+        [
+          'x=y',
+          'not a header',
+          '',
+          '--XXX',
+          'Content-Disposition: form-data; name="b"; filename="b"'
+        ].join('\r\n')
+      )
+      const [answer] = (await once(client, 'data')) as [Buffer]
+      client.destroy()
+      server.close()
+
+      expect(answer.toString()).to.match(/^HTTP\/1.1 400 /)
+      await expectNothingStored()
+    })
+
+    it('survives a client that leaves while the database refuses the file', async () => {
+      const { client, serverRequest, server } = await startUpload(
+        nameThatTheDatabaseRefuses
+      )
+      await eventually(async () => {
+        expect(serverRequest.readableDidRead).to.be.true
+      })
+
+      client.destroy()
+
+      await eventually(async () => {
+        expect(serverRequest.destroyed).to.be.true
+      })
+      server.close()
+      await expectNothingStored()
+    })
+
+    it('keeps nothing when the client leaves during the upload', async () => {
+      const { client, server } = await startUpload('filename="a.bin"')
+      await eventually(async () => {
+        const { Uploads } = await storage.client.send(
+          new ListMultipartUploadsCommand({
+            Bucket: storage.bucket,
+            Prefix: getObjectKey(streamId, '')
+          })
+        )
+        expect(Uploads).to.have.lengthOf(1)
+      })
+
+      client.destroy()
+
+      await eventually(async () => {
+        const { body } = await request(app)
+          .get(`/api/stream/${streamId}/blobs`)
+          .set('Authorization', `Bearer ${token}`)
+        expect(body.blobs.map((b: BlobStorageItem) => b.uploadStatus)).to.deep.equal([
+          BlobUploadStatus.Error
+        ])
+      })
+      server.close()
+      await expectNothingStored()
+    })
   })
 
   it('Gets blob metadata', async () => {

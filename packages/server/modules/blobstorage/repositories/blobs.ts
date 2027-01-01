@@ -10,49 +10,33 @@ import {
   EnvironmentResourceError,
   NotFoundError
 } from '@/modules/shared/errors'
-import type { ServiceOutputTypes } from '@aws-sdk/client-s3'
 import {
   CreateBucketCommand,
   DeleteObjectCommand,
   GetObjectCommand,
   HeadBucketCommand,
-  PutBucketCorsCommand,
-  S3ServiceException
+  NoSuchKey,
+  PutBucketCorsCommand
 } from '@aws-sdk/client-s3'
 import { Upload } from '@aws-sdk/lib-storage'
-import type { Command } from '@aws-sdk/smithy-client'
 import { moduleLogger } from '@/observability/logging'
 import { ensureError } from '@speckle/shared'
-import { get } from 'lodash-es'
 import type stream from 'stream'
-
-const sendCommand = async <CommandOutput extends ServiceOutputTypes>(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  command: Command<any, CommandOutput, any, any, any>,
-  storage: ObjectStorage
-) => {
-  const { client } = storage
-  try {
-    const ret = await client.send(command)
-    return ret
-  } catch (err) {
-    if (err instanceof S3ServiceException && get(err, 'Code') === 'NoSuchKey')
-      throw new NotFoundError(err.message)
-    throw err
-  }
-}
 
 export const getObjectStreamFactory =
   (deps: { storage: ObjectStorage }): GetObjectStream =>
   async ({ objectKey }) => {
-    const { storage } = deps
-    const data = await sendCommand(
-      new GetObjectCommand({ Bucket: storage.bucket, Key: objectKey }),
-      storage
-    )
-
-    // Apparently not always stream.Readable according to types, but in practice it always is
-    return data.Body as stream.Readable
+    const { client, bucket: Bucket } = deps.storage
+    try {
+      const { Body } = await client.send(
+        new GetObjectCommand({ Bucket, Key: objectKey })
+      )
+      // Apparently not always stream.Readable according to types, but in practice it always is
+      return Body as stream.Readable
+    } catch (err) {
+      if (err instanceof NoSuchKey) throw new NotFoundError(err.message)
+      throw err
+    }
   }
 
 export const storeFileStreamFactory =
@@ -87,10 +71,8 @@ export const storeFileStreamFactory =
 export const deleteObjectFactory =
   (deps: { storage: ObjectStorage }): DeleteObject =>
   async ({ objectKey }) => {
-    await sendCommand(
-      new DeleteObjectCommand({ Bucket: deps.storage.bucket, Key: objectKey }),
-      deps.storage
-    )
+    const { client, bucket: Bucket } = deps.storage
+    await client.send(new DeleteObjectCommand({ Bucket, Key: objectKey }))
   }
 
 // No idea what the actual error type is, too difficult to figure out
