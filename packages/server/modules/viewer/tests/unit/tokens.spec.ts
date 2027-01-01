@@ -57,7 +57,7 @@ describe('createSavedViewGroupTokenFactory returns a function, that', () => {
 
     const promise = createSavedViewGroupToken({ projectId, savedViewGroupId, userId })
 
-    expect(promise).to.eventually.throw(SavedViewGroupNotFoundError)
+    await expect(promise).to.be.rejectedWith(SavedViewGroupNotFoundError)
   })
 
   it('throws LogicError if savedViewGroup belongs to another project', async () => {
@@ -81,6 +81,6 @@ describe('createSavedViewGroupTokenFactory returns a function, that', () => {
 
     const promise = createSavedViewGroupToken({ projectId, savedViewGroupId, userId })
 
-    expect(promise).to.eventually.throw(LogicError)
+    await expect(promise).to.be.rejectedWith(LogicError)
   })
 })

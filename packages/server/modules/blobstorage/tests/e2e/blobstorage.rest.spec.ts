@@ -171,13 +171,6 @@ describe('Blobs integration @blobstorage', () => {
 
     afterEach(() => storage.client.middlewareStack.remove('refuse'))
 
-    // Each of these would stop the server, but Mocha ignores them
-    const unhandled: unknown[] = []
-    const onUnhandled = (reason: unknown) => unhandled.push(reason)
-    before(() => process.on('unhandledRejection', onUnhandled))
-    after(() => process.off('unhandledRejection', onUnhandled))
-    afterEach(() => expect(unhandled.splice(0)).to.deep.equal([]))
-
     it('reports a file that the store refuses, and stores the others', async () => {
       refuse(({ Body }) => Buffer.isBuffer(Body) && Body.toString() === 'bad')
 

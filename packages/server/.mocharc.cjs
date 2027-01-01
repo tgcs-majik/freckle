@@ -13,7 +13,7 @@ const ignore = [
 /** @type {import("mocha").MochaOptions} */
 const config = {
   spec: ['modules/**/*.spec.ts', 'observability/**/*.spec.ts'],
-  require: ['test/hooks.ts'],
+  require: ['test/unhandledRejections.ts', 'test/hooks.ts'],
   ...(ignore.length ? { ignore } : {}),
   slow: 0,
   timeout: '150000',
