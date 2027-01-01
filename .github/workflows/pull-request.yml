@@ -39,6 +39,8 @@ jobs:
         run: yarn workspaces foreach --all --parallel --verbose run lint:ci
       - name: Test shared
         run: yarn workspace @speckle/shared test:single-run
+      - name: Test objectloader2
+        run: yarn workspace @speckle/objectloader2 test:single-run
       - name: Test objectsender
         run: yarn workspace @speckle/objectsender test:ci
       - name: Test viewer

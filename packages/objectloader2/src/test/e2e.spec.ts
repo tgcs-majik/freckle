@@ -1,43 +1,60 @@
-import { describe, test, expect } from 'vitest'
+import { createServer, type Server } from 'node:http'
+import type { AddressInfo } from 'node:net'
+import { text } from 'node:stream/consumers'
+import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
-import { TIME_MS } from '@speckle/shared'
 import { ObjectLoader2Factory } from '../core/objectLoader2Factory.js'
 import { Base } from '../types/types.js'
 
 describe('e2e', () => {
-  test(
-    'download small model',
-    async () => {
-      // Revit sample house (good for bim-like stuff with many display meshes)
-      //const resource = 'https://app.speckle.systems/streams/da9e320dad/commits/5388ef24b8'
-      const loader = ObjectLoader2Factory.createFromUrl({
-        serverUrl: 'https://app.speckle.systems',
-        streamId: 'da9e320dad',
-        objectId: '31d10c0cea569a1e26809658ed27e281',
-        options: {
-          indexedDB: new IDBFactory(),
-          keyRange: IDBKeyRange
-        }
+  const childIds = Array.from({ length: 1327 }, (_, i) => `child${i}`)
+  const root: Base = {
+    id: 'root',
+    speckle_type: 'Base',
+    __closure: Object.fromEntries(childIds.map((id) => [id, 1]))
+  }
+
+  // answers over HTTP the way the Speckle server does
+  const requests: string[] = []
+  let server: Server
+  beforeAll(async () => {
+    server = createServer((req, res) => {
+      requests.push(`${req.method} ${req.url}`)
+      if (req.method === 'GET') return res.end(JSON.stringify(root))
+      void text(req).then((body) => {
+        const { objectIds } = JSON.parse(body) as { objectIds: string[] }
+        for (const id of objectIds)
+          res.write(`${id}\t${JSON.stringify({ id, speckle_type: 'Base' })}\n`)
+        res.end()
       })
+    })
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
+  })
+  afterAll(() => server.close())
 
-      const getObjectPromise = loader.getObject({
-        id: '1708a78e057e8115f924c620ba686db6'
-      })
+  test('download small model', async () => {
+    const { port } = server.address() as AddressInfo
+    const loader = ObjectLoader2Factory.createFromUrl({
+      serverUrl: `http://127.0.0.1:${port}`,
+      streamId: 'project',
+      objectId: root.id,
+      options: { indexedDB: new IDBFactory(), keyRange: IDBKeyRange }
+    })
 
-      const bases: Base[] = []
-      for await (const obj of loader.getObjectIterator()) {
-        bases.push(obj)
-      }
+    const early = loader.getObject({ id: 'child7' })
+    const bases: Base[] = []
+    for await (const obj of loader.getObjectIterator()) bases.push(obj)
 
-      expect(await loader.getTotalObjectCount()).toBe(1328)
-      expect(bases.length).toBe(1328)
-      const base = await getObjectPromise
-      expect(base).toBeDefined()
-      expect(base.id).toBe('1708a78e057e8115f924c620ba686db6')
-      const base2 = await loader.getObject({ id: '3841e3cbc45d52c47bc2f1b7b0ad4eb9' })
-      expect(base2).toBeDefined()
-      expect(base2.id).toBe('3841e3cbc45d52c47bc2f1b7b0ad4eb9')
-    },
-    10 * TIME_MS.second
-  )
+    expect(await loader.getTotalObjectCount()).toBe(1328)
+    expect(bases.map(({ id }) => id).sort()).toEqual([root.id, ...childIds].sort())
+    expect((await early).id).toBe('child7')
+    expect((await loader.getObject({ id: 'child1326' })).id).toBe('child1326')
+    expect(new Set(requests)).toEqual(
+      new Set([
+        'GET /objects/project/root/single',
+        'POST /api/v2/projects/project/object-stream/'
+      ])
+    )
+    await loader.disposeAsync()
+  })
 })
