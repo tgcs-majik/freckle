@@ -145,7 +145,7 @@ describe('downloader', () => {
       streamId: 'streamId',
       objectId: 'objectId',
       token: 'token',
-
+      objectTypeMask: ['Objects.Other.RawEncoding'],
       fetch: fetchMocker,
       logger: (): void => {}
     })
@@ -186,7 +186,7 @@ describe('downloader', () => {
       streamId: 'streamId',
       objectId: i.baseId,
       token: 'token',
-
+      objectTypeMask: ['Objects.Other.RawEncoding'],
       fetch: fetchMocker,
       logger: (): void => {}
     })
