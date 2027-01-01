@@ -3,8 +3,6 @@
   "cache": false,
   "all": true,
   "exclude": [
-    "**/migrations/*.{ts,js}",
-    "**/modules/cli/**/*.{ts,js}",
     "**/*.spec.{js,ts}",
     "coverage/**",
     "**/test{,s}/**",
@@ -16,7 +14,6 @@
     "**/{ava,babel,nyc}.config.{js,cjs,mjs}",
     "**/jest.config.{js,cjs,mjs,ts}",
     "**/{karma,rollup,webpack}.config.js",
-    "**/.{eslint,mocha}rc.{js,cjs}",
-    "**/domain/**/*.{ts,js}"
+    "**/.{eslint,mocha}rc.{js,cjs}"
   ]
 }
