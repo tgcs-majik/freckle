@@ -13,7 +13,6 @@ import { streamWritePermissionsPipelineFactory } from '@/modules/shared/authz'
 import { getStreamBranchByNameFactory } from '@/modules/core/repositories/branches'
 import { getStreamFactory } from '@/modules/core/repositories/streams'
 import { getProjectDbClient } from '@/modules/multiregion/utils/dbSelector'
-import { createBusboy } from '@/modules/blobstorage/rest/busboy'
 import { processNewFileStreamFactory } from '@/modules/blobstorage/services/streams'
 import { UnauthorizedError } from '@/modules/shared/errors'
 import type { Nullable } from '@speckle/shared'
@@ -132,9 +131,8 @@ export const fileuploadRouterFactory = (): Router => {
         )
       }
 
-      const busboy = createBusboy(req)
-      const newFileStreamProcessor = await processNewFileStream({
-        busboy,
+      await processNewFileStream({
+        req,
         streamId: projectId,
         userId,
         logger,
@@ -160,8 +158,6 @@ export const fileuploadRouterFactory = (): Router => {
           res.status(400).end(UploadRequestErrorMessage)
         }
       })
-
-      req.pipe(newFileStreamProcessor)
     }
   )
 

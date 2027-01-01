@@ -29,7 +29,6 @@ import { getProjectDbClient } from '@/modules/multiregion/utils/dbSelector'
 import { getStreamFactory } from '@/modules/core/repositories/streams'
 import { processNewFileStreamFactory } from '@/modules/blobstorage/services/streams'
 import { UserInputError } from '@/modules/core/errors/userinput'
-import { createBusboy } from '@/modules/blobstorage/rest/busboy'
 import contentDisposition from 'content-disposition'
 import { allowCrossOriginResourceAccessMiddelware } from '@/modules/shared/middleware/security'
 import cors from 'cors'
@@ -56,9 +55,8 @@ export const blobStorageRouterFactory = (): Router => {
       req.log = req.log.child({ streamId, userId })
       req.log.debug('Uploading blob.')
 
-      const busboy = createBusboy(req)
-      const newFileStreamProcessor = await processNewFileStream({
-        busboy,
+      await processNewFileStream({
+        req,
         streamId,
         userId,
         logger: req.log,
@@ -74,7 +72,6 @@ export const blobStorageRouterFactory = (): Router => {
             )
         }
       })
-      req.pipe(newFileStreamProcessor)
     }
   )
 
