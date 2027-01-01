@@ -58,6 +58,10 @@ services:
       - redis-data:/data
     ports:
       - '127.0.0.1:6379:6379'
+    healthcheck:
+      test: ['CMD', 'valkey-cli', 'ping']
+      interval: 2s
+      start_period: 60s
 
   # Object storage (S3)
   garage:

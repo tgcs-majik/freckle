@@ -1,0 +1,41 @@
+# Goes on top of docker-compose-deps.yml and docker-compose-speckle.yml for the test in this
+# folder. Together with the project name that the test gives, it keeps the stack apart from
+# another one on the same computer: own images and own ports.
+services:
+  speckle-ingress:
+    image: !reset null
+    ports: !override
+      - '127.0.0.1:18080:8080'
+
+  speckle-frontend-2:
+    image: !reset null
+    environment:
+      NUXT_PUBLIC_API_ORIGIN: 'http://127.0.0.1:18080'
+      NUXT_PUBLIC_BASE_URL: 'http://127.0.0.1:18080'
+
+  speckle-server:
+    image: !reset null
+    environment:
+      CANONICAL_URL: 'http://127.0.0.1:18080'
+      FRONTEND_ORIGIN: 'http://127.0.0.1:18080'
+      S3_PUBLIC_ENDPOINT: 'http://127.0.0.1:19000'
+      ENABLE_MP: 'false'
+
+  preview-service:
+    image: !reset null
+
+  webhook-service:
+    image: !reset null
+
+  ifc-import-server:
+    image: !reset null
+
+  postgres:
+    ports: !reset []
+
+  redis:
+    ports: !reset []
+
+  garage:
+    ports: !override
+      - '127.0.0.1:19000:9000'
