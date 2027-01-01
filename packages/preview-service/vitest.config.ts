@@ -10,6 +10,7 @@ export default defineConfig({
       shuffle: true,
       concurrent: true
     },
+    fileParallelism: false, // the browsers of the tests share one profile
     testTimeout: 2 * TIME_MS.minute
   },
   resolve: {

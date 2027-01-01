@@ -1,18 +1,10 @@
-import puppeteer, { Browser } from 'puppeteer'
+import type { Browser } from 'puppeteer'
 import { JobPayload, PreviewResultPayload } from '@speckle/shared/workers/previews'
 import { AppState } from '@speckle/shared/workers'
 import type Bull from 'bull'
-import {
-  REDIS_URL,
-  HOST,
-  PORT,
-  CHROMIUM_EXECUTABLE_PATH,
-  PREVIEWS_HEADED,
-  USER_DATA_DIR,
-  PREVIEW_TIMEOUT,
-  GPU_ENABLED
-} from '@/config.js'
+import { REDIS_URL, HOST, PORT, PREVIEW_TIMEOUT } from '@/config.js'
 
+import { launchBrowser } from '@/browser.js'
 import { jobProcessor } from '@/jobProcessor.js'
 import { initializeQueue } from '@speckle/shared/queue'
 import { Express } from 'express'
@@ -44,39 +36,6 @@ export const buildServer = ({
   app.listen(port || PORT, host || HOST, async () => {
     logger.info({ port }, '📡 Started Preview Service server, listening on {port}')
     appState = AppState.RUNNING
-
-    const gpuArgs = ['--use-gl=angle', '--use-angle=gl-egl']
-
-    const launchBrowser = async (): Promise<Browser> => {
-      const launchArguments = [
-        '--no-sandbox',
-        '--disable-setuid-sandbox',
-        '--disable-dev-shm-usage',
-        '--disable-session-crashed-bubble',
-        ...(GPU_ENABLED ? gpuArgs : [])
-      ]
-      logger.debug(
-        `Starting browser, located at "${CHROMIUM_EXECUTABLE_PATH}", with the following arguments: ${JSON.stringify(
-          launchArguments
-        )}`
-      )
-      return await puppeteer.launch({
-        headless: !PREVIEWS_HEADED,
-        executablePath: CHROMIUM_EXECUTABLE_PATH,
-        userDataDir: USER_DATA_DIR,
-        // slowMo: 3000, // Use for debugging during development
-        // we trust the web content that is running, so can disable the sandbox
-        // disabling the sandbox allows us to run the docker image without linux kernel privileges
-        args: launchArguments,
-        protocolTimeout: PREVIEW_TIMEOUT,
-        // handle closing of the browser by the preview-service, not puppeteer
-        // this is important for the preview-service to be able to shut down gracefully,
-        // otherwise we end up in race condition where puppeteer closes before preview-service
-        handleSIGHUP: false,
-        handleSIGINT: false,
-        handleSIGTERM: false
-      })
-    }
 
     try {
       jobQueue = await initializeQueue<JobPayload>({
