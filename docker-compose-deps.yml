@@ -68,6 +68,11 @@ services:
     image: 'dxflrs/garage:v2.6.0@sha256:4b5a318fc9fe2fbec5d3af590eeafe05d83492e6411266fa0b9e215c20264013'
     command: /garage server --single-node --default-access-key
     restart: always
+    # Garage runs as root, because Docker gives the volume to root and the image has nothing to
+    # change that with. Without these rights root can do no more than write to the volume.
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ['no-new-privileges:true']
     environment:
       # Only for development: Garage wants GK and hexadecimal digits, and 64 hexadecimal digits
       GARAGE_DEFAULT_ACCESS_KEY: 'GK00000000000000000000000000000001'
