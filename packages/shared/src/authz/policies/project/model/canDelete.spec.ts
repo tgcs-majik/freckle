@@ -124,12 +124,12 @@ describe('canDeleteModelPolicy', () => {
     })
   })
 
-  it('returns error if model is reserved', async () => {
+  it.each(['main', 'globals'])('returns error if model is %s', async (name) => {
     const sut = buildSUT({
       getModel: getModelFake({
         id: 'model-id',
         projectId: 'project-id',
-        name: 'main',
+        name,
         authorId: 'user-id'
       })
     })
@@ -137,11 +137,12 @@ describe('canDeleteModelPolicy', () => {
     const result = await sut({
       userId: 'user-id',
       projectId: 'project-id',
-      modelId: 'main'
+      modelId: 'model-id'
     })
 
     expect(result).toBeAuthErrorResult({
-      code: ReservedModelNotDeletableError.code
+      code: ReservedModelNotDeletableError.code,
+      message: `'${name}'`
     })
   })
 

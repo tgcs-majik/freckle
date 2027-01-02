@@ -6,6 +6,7 @@ import { Project } from '../../domain/projects/types.js'
 import { Roles, SeatTypes } from '../../../core/constants.js'
 import {
   ProjectNotEnoughPermissionsError,
+  ProjectNotFoundError,
   ServerNotEnoughPermissionsError,
   WorkspaceLimitsReachedError,
   WorkspaceNotEnoughPermissionsError,
@@ -212,5 +213,12 @@ describe('canMoveToWorkspacePolicy returns a function, that', () => {
       projectId: cryptoRandomString({ length: 9 })
     })
     expect(result).toBeAuthOKResult()
+  })
+
+  it('fails if there is no such project', async () => {
+    const result = await buildCanMoveToWorkspace({ getProject: async () => null })(
+      canMoveToWorkspaceArgs()
+    )
+    expect(result).toBeAuthErrorResult({ code: ProjectNotFoundError.code })
   })
 })

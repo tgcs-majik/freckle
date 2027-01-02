@@ -4,7 +4,11 @@ import { canInviteToProjectPolicy } from './canInvite.js'
 import { parseFeatureFlags } from '../../../environment/index.js'
 import { Roles } from '../../../core/constants.js'
 import { getProjectFake } from '../../../tests/fakes.js'
-import { PersonalProjectsLimitedError } from '../../domain/authErrors.js'
+import {
+  PersonalProjectsLimitedError,
+  ProjectNotEnoughPermissionsError,
+  ServerNotEnoughPermissionsError
+} from '../../domain/authErrors.js'
 
 const buildSUT = (overrides?: OverridesOf<typeof canInviteToProjectPolicy>) =>
   canInviteToProjectPolicy({
@@ -45,5 +49,19 @@ describe('canInviteToProjectPolicy', () => {
     expect(result).toBeAuthErrorResult({
       code: PersonalProjectsLimitedError.code
     })
+  })
+
+  it('fails for a guest of the server', async () => {
+    const canInvite = buildSUT({ getServerRole: async () => Roles.Server.Guest })
+
+    const result = await canInvite({ userId: 'user-id', projectId: 'project-id' })
+    expect(result).toBeAuthErrorResult({ code: ServerNotEnoughPermissionsError.code })
+  })
+
+  it('fails for a contributor', async () => {
+    const canInvite = buildSUT({ getProjectRole: async () => Roles.Stream.Contributor })
+
+    const result = await canInvite({ userId: 'user-id', projectId: 'project-id' })
+    expect(result).toBeAuthErrorResult({ code: ProjectNotEnoughPermissionsError.code })
   })
 })

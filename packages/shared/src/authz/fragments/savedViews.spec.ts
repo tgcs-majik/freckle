@@ -363,6 +363,16 @@ describe('ensureCanAccessSavedViewFragment', () => {
         expect(result).toBeAuthOKResult()
       }
     )
+
+    it('does not guess who may do an unknown kind of change', async () => {
+      const result = buildWorkspaceSUT()({
+        userId,
+        projectId,
+        savedViewId,
+        access: 'new-kind' as WriteTypes
+      })
+      await expect(result).rejects.toThrow('new-kind')
+    })
   })
 })
 

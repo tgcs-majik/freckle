@@ -13,6 +13,7 @@ import { Roles } from '../../../../core/constants.js'
 import {
   ProjectNotEnoughPermissionsError,
   SavedViewInvalidUpdateError,
+  SavedViewNotFoundError,
   ServerNoAccessError,
   WorkspaceNoAccessError,
   WorkspacePlanNoFeatureAccessError,
@@ -20,6 +21,7 @@ import {
 } from '../../../domain/authErrors.js'
 import { canSetSavedViewAsHomeViewPolicy } from './canSetAsHomeView.js'
 import { SavedViewVisibility } from '../../../domain/savedViews/types.js'
+import { goneAfter } from '../../../../tests/helpers/utils.js'
 
 describe('canSetSavedViewAsHomeViewPolicy', () => {
   const buildSUT = (overrides?: OverridesOf<typeof canSetSavedViewAsHomeViewPolicy>) =>
@@ -243,6 +245,41 @@ describe('canSetSavedViewAsHomeViewPolicy', () => {
         code: SavedViewInvalidUpdateError.code,
         message: /single model/
       })
+    })
+
+    it.each([
+      { what: 'an object', resourceIds: ['a'.repeat(32)] },
+      { what: 'nothing', resourceIds: [] }
+    ])('fails if view shows $what instead of a model', async ({ resourceIds }) => {
+      const view = await getSavedViewFake({ authorId: 'user-id' })()
+      const sut = buildWorkspacedSUT({
+        getSavedView: async () => ({ ...view, resourceIds })
+      })
+
+      const result = await sut({
+        userId: 'user-id',
+        projectId: 'project-id',
+        savedViewId: 'saved-view-id'
+      })
+
+      expect(result).toBeAuthErrorResult({
+        code: SavedViewInvalidUpdateError.code,
+        message: /single model/
+      })
+    })
+
+    it('fails if view is deleted before the last check', async () => {
+      const sut = buildWorkspacedSUT({
+        getSavedView: goneAfter(1, getSavedViewFake({ authorId: 'user-id' }))
+      })
+
+      const result = await sut({
+        userId: 'user-id',
+        projectId: 'project-id',
+        savedViewId: 'saved-view-id'
+      })
+
+      expect(result).toBeAuthErrorResult({ code: SavedViewNotFoundError.code })
     })
   })
 })

@@ -309,4 +309,20 @@ describe('canUpdateProjectVersionPolicy', () => {
       })
     })
   })
+
+  it('returns error if a contributor loses their role before the last check', async () => {
+    let isContributor = true
+    const result = await buildSUT({
+      getProjectRole: async () => (isContributor ? Roles.Stream.Contributor : null),
+      getVersion: async () => {
+        isContributor = false
+        return await getVersionFake({ authorId: 'another-user-id' })()
+      }
+    })({ userId: 'user-id', projectId: 'project-id', versionId: 'version-id' })
+
+    expect(result).toBeAuthErrorResult({
+      code: ProjectNoAccessError.code,
+      message: "other contributors' versions"
+    })
+  })
 })
