@@ -86,6 +86,16 @@ const showsModel = async (png) => {
   return dark > 0.02 && dark < 0.5
 }
 
+/**
+ * A browser that shares nothing with another one. Without a graphics card, two cores draw about
+ * one picture in a second, so the limits here are only there to end a test that hangs.
+ */
+const openBrowser = async (options) => {
+  const context = await browser.newContext(options)
+  context.setDefaultTimeout(120_000)
+  return context
+}
+
 before(async () => {
   compose(['down', '--volumes'], show)
   compose(['up', '--build', '--wait', '--wait-timeout', '300', ...services], show)
@@ -97,9 +107,7 @@ before(async () => {
       '--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1'
     ]
   })
-  const context = await browser.newContext({
-    viewport: { width: 1400, height: 900 }
-  })
+  const context = await openBrowser({ viewport: { width: 1400, height: 900 } })
   await context.tracing.start({ screenshots: true, snapshots: true })
   page = await context.newPage()
 })
@@ -176,7 +184,7 @@ test('a person uploads an IFC file and looks at it', async (t) => {
   })
 
   let model
-  await t.test('see it in the 3D viewer', { timeout: 60_000 }, async () => {
+  await t.test('see it in the 3D viewer', { timeout: 180_000 }, async () => {
     const downloaded = page.waitForResponse('**/single')
     await page.locator('a[href*="/models/"]').first().click()
     await page.locator('canvas').first().waitFor()
@@ -185,10 +193,10 @@ test('a person uploads an IFC file and looks at it', async (t) => {
     model = await (await downloaded).json()
   })
 
-  await t.test('be told that it cannot be loaded', { timeout: 60_000 }, async () => {
+  await t.test('be told that it cannot be loaded', { timeout: 180_000 }, async () => {
     // another browser, which has not stored the model yet
     const storageState = await page.context().storageState()
-    const context = await browser.newContext({ storageState })
+    const context = await openBrowser({ storageState })
     t.after(() => context.close())
     const other = await context.newPage()
     await other.route('**/object-stream/', (route) => route.fulfill({ status: 401 }))
@@ -204,7 +212,7 @@ test('a person uploads an IFC file and looks at it', async (t) => {
     await other.getByText(/^\d+%$/).waitFor({ state: 'hidden' })
   })
 
-  await t.test('open a comment about a comparison', { timeout: 60_000 }, async () => {
+  await t.test('open a comment about a comparison', { timeout: 180_000 }, async () => {
     const [, projectId, modelId] = /projects\/(\w+)\/models\/(\w+)/.exec(page.url())
     const { value: token } = (await page.context().cookies(site)).find(
       ({ name }) => name === 'authn'
