@@ -248,7 +248,7 @@ describe('Objects @core-objects', () => {
     expect(objects.length).to.equal(100)
 
     parentObjectId = ids[0]
-  }).timeout(3000)
+  })
 
   it('should query object children, ascending order', async () => {
     // we're assuming the prev test objects exist
@@ -614,7 +614,7 @@ describe('Objects @core-objects', () => {
       await promisses[i]
     }
   })
-}).timeout(5000)
+})
 
 function createManyObjects(num: number, noise: string | number) {
   num = num || 10000
