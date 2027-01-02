@@ -22,6 +22,7 @@ import {
   storeUserAclFactory,
   storeUserFactory
 } from '@/modules/core/repositories/users'
+import type { TokenResourceIdentifierInput } from '@/modules/core/graph/generated/graphql'
 import { createPersonalAccessTokenFactory } from '@/modules/core/services/tokens'
 import { validateAndCreateUserEmailFactory } from '@/modules/core/services/userEmails'
 import { createUserFactory } from '@/modules/core/services/users/management'
@@ -262,12 +263,15 @@ export async function createTestUsers(
  */
 export async function createAuthTokenForUser(
   userId: string,
-  scopes: string[] = AllScopes
+  scopes: string[] = AllScopes,
+  limitResources?: TokenResourceIdentifierInput[]
 ): Promise<string> {
   return await createPersonalAccessToken(
     userId,
     'test-runner-token',
-    scopes as ServerScope[]
+    scopes as ServerScope[],
+    undefined,
+    limitResources
   )
 }
 

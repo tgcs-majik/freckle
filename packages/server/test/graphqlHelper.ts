@@ -26,6 +26,7 @@ import { createAuthTokenForUser } from '@/test/authHelper'
 import { SubscriptionClient } from 'subscriptions-transport-ws'
 import { WebSocketLink } from '@apollo/client/link/ws/ws.cjs'
 import { execute } from '@apollo/client/core'
+import type { TokenResourceIdentifierInput } from '@/modules/core/graph/generated/graphql'
 import { PingPongDocument } from '@/modules/core/graph/generated/graphql'
 import { BaseError } from '@/modules/shared/errors'
 import EventEmitter from 'eventemitter2'
@@ -318,10 +319,14 @@ export const testApolloSubscriptionServer = async () => {
      * Optionally provide the scopes you want the token to have
      */
     scopes?: ServerScope[]
+    /**
+     * Optionally provide the only projects that the token is for
+     */
+    limitResources?: TokenResourceIdentifierInput[]
   }) => {
-    const { authUserId, scopes } = params || {}
+    const { authUserId, scopes, limitResources } = params || {}
     const token = authUserId
-      ? await createAuthTokenForUser(authUserId, scopes)
+      ? await createAuthTokenForUser(authUserId, scopes, limitResources)
       : undefined
     const wsClient = new SubscriptionClient(
       serverUrl,
