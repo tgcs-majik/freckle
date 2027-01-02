@@ -54,6 +54,11 @@ export type BasicTestCommit = {
   message?: string
 
   /**
+   * Defaults to 'tests'
+   */
+  sourceApplication?: string
+
+  /**
    * Empty array by default
    */
   parents?: string[]
@@ -142,7 +147,7 @@ export async function createTestCommits(
         streamId: c.streamId,
         branchName: c.branchName || 'main',
         message: c.message || 'this message is auto generated',
-        sourceApplication: 'tests',
+        sourceApplication: c.sourceApplication || 'tests',
         objectId: c.objectId,
         authorId: c.authorId,
         totalChildrenCount: 0,
