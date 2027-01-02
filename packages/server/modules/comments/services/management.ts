@@ -129,7 +129,7 @@ export const createCommentReplyAndNotifyFactory =
   }): CreateCommentReplyAndNotify =>
   async (input: CreateCommentReplyInput, userId: string) => {
     const thread = await deps.getComment({ id: input.threadId, userId })
-    if (!thread) {
+    if (thread?.streamId !== input.projectId) {
       throw new CommentCreateError('Reply creation failed due to nonexistant thread')
     }
     await deps.validateInputAttachments(thread.streamId, input.content.blobIds || [])

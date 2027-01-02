@@ -231,12 +231,22 @@ describe('Batch commits', () => {
         expect(commits).to.be.empty
       }
 
-      it('can do it for commits of multiple streams', async () => {
-        const commitIds = myDeletableCommits.map((c) => c.id)
+      it('can do it for commits belonging to the same stream', async () => {
+        const commitIds = myDeletableCommits
+          .filter((c) => c.streamId === streamId)
+          .map((c) => c.id)
         const result = await invokeDelete(commitIds)
 
         expect(result).to.not.haveGraphQLErrors()
         await validateDeleted(commitIds)
+      })
+
+      it("can't do it for commits belonging to multiple streams", async () => {
+        const commitIds = myDeletableCommits.map((c) => c.id)
+        const result = await invokeDelete(commitIds)
+
+        expect(result).to.haveGraphQLErrors('Version not found')
+        expect(await getCommits(commitIds)).to.have.length(commitIds.length)
       })
     })
 
@@ -278,7 +288,7 @@ describe('Batch commits', () => {
         const commitIds = myMovableCommits.map((c) => c.id)
         const result = await invokeMove(commitIds)
 
-        expect(result).to.haveGraphQLErrors('commits belong to different streams')
+        expect(result).to.haveGraphQLErrors('Version not found')
       })
 
       it('moves to new branch when specifying a nonexistant target branch', async () => {

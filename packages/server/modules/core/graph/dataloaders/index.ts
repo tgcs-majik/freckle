@@ -451,10 +451,12 @@ const dataLoadersDefinition = defineRequestDataloaders(
           )
           return commitIds.map((i) => results[i]?.count || 0)
         }),
-        getById: createLoader<string, Nullable<CommitRecord>>(async (commitIds) => {
-          const results = keyBy(await getCommits(commitIds.slice()), (c) => c.id)
-          return commitIds.map((i) => results[i] || null)
-        })
+        getById: createLoader<string, Nullable<CommitWithStreamBranchMetadata>>(
+          async (commitIds) => {
+            const results = keyBy(await getCommits(commitIds.slice()), (c) => c.id)
+            return commitIds.map((i) => results[i] || null)
+          }
+        )
       },
       users: {
         /**

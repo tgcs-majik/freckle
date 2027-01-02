@@ -8,7 +8,7 @@ export default defineModuleLoaders(async () => {
       const comment = await dataLoaders
         .forRegion({ db })
         .comments.getComment.load(commentId)
-      if (!comment) return null
+      if (comment?.streamId !== projectId) return null
 
       return {
         ...comment,

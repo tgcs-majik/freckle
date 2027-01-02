@@ -46,3 +46,26 @@ export const editProjectCommentMutation = gql`
     ${basicProjectCommentFragment}
   }
 `
+
+export const archiveProjectCommentMutation = gql`
+  mutation ArchiveProjectComment($input: ArchiveCommentInput!) {
+    commentMutations {
+      archive(input: $input)
+    }
+  }
+`
+
+export const getProjectCommentQuery = gql`
+  query GetProjectComment($projectId: String!, $commentId: String!) {
+    project(id: $projectId) {
+      comment(id: $commentId) {
+        id
+        rawText
+        archived
+        replies {
+          totalCount
+        }
+      }
+    }
+  }
+`
