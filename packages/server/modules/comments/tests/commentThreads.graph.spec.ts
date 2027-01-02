@@ -213,6 +213,12 @@ describe('Comment threads', () => {
         filter: () => ({ resourceIdString: empty.id }),
         names: [],
         archived: 0
+      },
+      {
+        what: 'can be those of the newest version of a model without versions, so none',
+        filter: () => ({ resourceIdString: empty.id, loadedVersionsOnly: true }),
+        names: [],
+        archived: 0
       }
     ]
     filters.forEach(({ what, filter, names, archived }) => {
