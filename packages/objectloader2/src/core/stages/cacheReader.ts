@@ -14,6 +14,7 @@ export class CacheReader {
   #readQueue: BatchingQueue<string> | undefined
   #foundQueue: Queue<Item> | undefined
   #notFoundQueue: Queue<string> | undefined
+  #onError: ((error: unknown) => void) | undefined
 
   constructor(
     database: Database,
@@ -27,9 +28,14 @@ export class CacheReader {
     this.#options = options
   }
 
-  initializeQueue(foundQueue: Queue<Item>, notFoundQueue: Queue<string>): void {
+  initializeQueue(
+    foundQueue: Queue<Item>,
+    notFoundQueue: Queue<string>,
+    onError?: (error: unknown) => void
+  ): void {
     this.#foundQueue = foundQueue
     this.#notFoundQueue = notFoundQueue
+    this.#onError = onError
   }
 
   getObject(params: { id: string }): Promise<Base> {
@@ -45,7 +51,8 @@ export class CacheReader {
       this.#readQueue = new BatchingQueue({
         batchSize: this.#options.maxCacheReadSize,
         maxWaitTime: this.#options.maxCacheBatchReadWait,
-        processFunction: this.#processBatch
+        processFunction: this.#processBatch,
+        onError: this.#onError
       })
     }
   }

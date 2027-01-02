@@ -2,35 +2,44 @@ import Queue from './queue.js'
 
 export default class AsyncGeneratorQueue<T> implements Queue<T> {
   #buffer: T[] = []
-  #resolveQueue: ((value: T) => void)[] = []
+  #waiting: (() => void)[] = []
   #finished = false
+  #error?: Error
 
   add(value: T): void {
-    if (this.#resolveQueue.length > 0) {
-      // If there's a pending consumer, resolve immediately
-      const resolve = this.#resolveQueue.shift()!
-      resolve(value)
-    } else {
-      // Otherwise, add to the buffer
-      this.#buffer.push(value)
-    }
+    this.#buffer.push(value)
+    this.#waiting.shift()?.()
+  }
+
+  /**
+   * Nothing more will come, because of this error. Consumers get what is there, and then the error
+   */
+  fail(error: Error): void {
+    this.#error ??= error
+    this.#wakeAll()
   }
 
   async *consume(): AsyncGenerator<T> {
-    while (
-      !this.#finished ||
-      this.#resolveQueue.length > 0 ||
-      this.#buffer.length > 0
-    ) {
+    while (true) {
       if (this.#buffer.length > 0) {
         yield this.#buffer.shift()! // Yield available values
+      } else if (this.#error) {
+        throw this.#error
+      } else if (this.#finished) {
+        return
       } else {
-        yield await new Promise<T>((resolve) => this.#resolveQueue.push(resolve))
+        await new Promise<void>((resolve) => this.#waiting.push(resolve))
       }
     }
   }
+
   disposeAsync(): Promise<void> {
     this.#finished = true
+    this.#wakeAll()
     return Promise.resolve()
+  }
+
+  #wakeAll(): void {
+    this.#waiting.splice(0).forEach((wake) => wake())
   }
 }

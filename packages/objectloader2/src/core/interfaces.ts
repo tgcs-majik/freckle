@@ -6,6 +6,7 @@ export interface Downloader extends Queue<string> {
     results: Queue<Item>
     total: number
     maxDownloadBatchWait?: number
+    onError?: (error: unknown) => void
   }): void
   downloadSingle(): Promise<Item>
   disposeAsync(): Promise<void>

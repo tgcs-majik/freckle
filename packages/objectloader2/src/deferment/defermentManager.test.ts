@@ -186,7 +186,7 @@ describe('DefermentManager', () => {
   })
 
   describe('dispose', () => {
-    it('should clear all outstanding deferments', () => {
+    it('should end all outstanding deferments with an error', async () => {
       const mockLogger: CustomLogger = vi.fn()
       const get = vi.fn()
       const add = vi.fn()
@@ -197,8 +197,9 @@ describe('DefermentManager', () => {
       } as unknown as MemoryCache
       const defermentManager = new DefermentManager(mockLogger, mockCache)
 
-      void defermentManager.defer({ id: 'testId' })
+      const [outstanding] = defermentManager.defer({ id: 'testId' })
       defermentManager.dispose()
+      await expect(outstanding).rejects.toThrow('The loader was closed')
       // @ts-expect-error - accessing private property for testing
       expect(defermentManager.outstanding.size).toBe(0)
     })

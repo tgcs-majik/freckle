@@ -26,4 +26,8 @@ export class DeferredBase {
   found(value: Base): void {
     this.resolve(value)
   }
+
+  fail(error: Error): void {
+    this.reject(error)
+  }
 }

@@ -74,8 +74,9 @@ export default class ServerDownloader implements Downloader {
     results: Queue<Item>
     total: number
     maxDownloadBatchWait?: number
+    onError?: (error: unknown) => void
   }): void {
-    const { results, total, maxDownloadBatchWait } = params
+    const { results, total, maxDownloadBatchWait, onError } = params
     this.#results = results
     this.#total = total
     this.#downloadQueue = new BatchingQueue<string>({
@@ -86,7 +87,8 @@ export default class ServerDownloader implements Downloader {
           batch,
           url: this.#requestUrlChildren,
           headers: this.#headers
-        })
+        }),
+      onError
     })
   }
 
