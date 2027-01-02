@@ -1,7 +1,7 @@
-import { createServer, type Server } from 'node:http'
+import { createServer, type Server, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { text } from 'node:stream/consumers'
-import { afterAll, beforeAll, describe, expect, test } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { ObjectLoader2Factory } from '../index.js'
 import { Base } from '../types/types.js'
@@ -18,12 +18,14 @@ describe('e2e', () => {
   const requests: string[] = []
   let server: Server
   let slowId = ''
+  let answer: (res: ServerResponse, objectIds: string[]) => boolean = () => false
   beforeAll(async () => {
     server = createServer((req, res) => {
       requests.push(`${req.method} ${req.url}`)
       if (req.method === 'GET') return res.end(JSON.stringify(root))
       void text(req).then(async (body) => {
         const { objectIds } = JSON.parse(body) as { objectIds: string[] }
+        if (answer(res, objectIds)) return
         for (const id of objectIds) {
           if (id === slowId) await new Promise((resolve) => setTimeout(resolve, 500))
           const next = {
@@ -81,5 +83,65 @@ describe('e2e', () => {
 
     expect(ids.sort()).toEqual([root.id, ...childIds].sort())
     await loader.disposeAsync()
+  })
+
+  describe('tells why it failed, and does not wait for ever', () => {
+    afterEach(() => {
+      answer = (): boolean => false
+      vi.restoreAllMocks()
+    })
+    const line = (id: string): string =>
+      `${id}\t${JSON.stringify({ id, speckle_type: 'Base' })}\n`
+
+    const load = async (): Promise<{ ids: string[]; reason?: string }> => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { port } = server.address() as AddressInfo
+      const loader = ObjectLoader2Factory.createFromUrl({
+        serverUrl: `http://127.0.0.1:${port}`,
+        streamId: 'project',
+        objectId: root.id,
+        options: { indexedDB: new IDBFactory(), keyRange: IDBKeyRange }
+      })
+      const ids: string[] = []
+      try {
+        for await (const { id } of loader.getObjectIterator()) ids.push(id)
+        return { ids }
+      } catch (e) {
+        return { ids, reason: (e as Error).message }
+      } finally {
+        await loader.disposeAsync()
+      }
+    }
+
+    test('without access', async () => {
+      answer = (res): boolean => {
+        res.writeHead(401).end()
+        return true
+      }
+      expect(await load()).toEqual({
+        ids: [root.id],
+        reason: 'You do not have access!'
+      })
+    })
+
+    test('when objects are missing', async () => {
+      answer = (res, [first]): boolean => {
+        res.end(line(first))
+        return true
+      }
+      const { ids, reason } = await load()
+      expect(ids).toEqual([root.id, childIds[0]])
+      expect(reason).toContain('Items requested were not downloaded: child1,child2')
+    })
+
+    test('when the connection breaks', async () => {
+      answer = (res, [first]): boolean => {
+        res.write(line(first), () => res.destroy())
+        return true
+      }
+      const { ids, reason } = await load()
+      expect(ids).toEqual([root.id, childIds[0]])
+      expect(reason).toBe('terminated')
+    })
   })
 })

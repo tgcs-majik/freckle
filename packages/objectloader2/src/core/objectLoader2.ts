@@ -1,3 +1,4 @@
+import { ensureError } from '@speckle/shared'
 import { Deferment } from '../deferment/defermentManager.js'
 import AggregateQueue from '../queues/aggregateQueue.js'
 import AsyncGeneratorQueue from '../queues/asyncGeneratorQueue.js'
@@ -29,6 +30,13 @@ export class ObjectLoader2 {
   #root?: Item = undefined
   #isRootStored = false
 
+  /** What could not be read or downloaded will never come, so who waits for it must know */
+  #onError = (reason: unknown): void => {
+    const error = ensureError(reason)
+    this.#deferments.fail(error)
+    this.#gathered.fail(error)
+  }
+
   constructor(options: ObjectLoader2Options) {
     this.#rootId = options.rootId
     this.#logger = options.logger || ((): void => {})
@@ -54,7 +62,7 @@ export class ObjectLoader2 {
       this.#logger,
       cacheOptions
     )
-    this.#cacheReader.initializeQueue(this.#gathered, this.#downloader)
+    this.#cacheReader.initializeQueue(this.#gathered, this.#downloader, this.#onError)
     this.#cacheWriter = new CacheWriter(
       this.#database,
       this.#logger,
@@ -80,7 +88,12 @@ export class ObjectLoader2 {
     if (!this.#root) {
       this.#root = (await this.#database.getAll([this.#rootId]))[0]
       if (!this.#root) {
-        this.#root = await this.#downloader.downloadSingle()
+        try {
+          this.#root = await this.#downloader.downloadSingle()
+        } catch (e) {
+          this.#onError(e)
+          throw e
+        }
       } else {
         this.#isRootStored = true
       }
@@ -123,7 +136,8 @@ export class ObjectLoader2 {
     const total = children.length + 1 // +1 for the root object
     this.#downloader.initialize({
       results: new AggregateQueue(this.#gathered, this.#cacheWriter),
-      total
+      total,
+      onError: this.#onError
     })
     //only for root
     this.#gathered.add(rootItem)
@@ -137,8 +151,13 @@ export class ObjectLoader2 {
       }
     }
     if (!this.#isRootStored) {
-      await this.#database.putAll([rootItem])
-      this.#isRootStored = true
+      try {
+        await this.#database.putAll([rootItem])
+        this.#isRootStored = true
+      } catch (e) {
+        // All objects are there already, it is only downloaded again the next time
+        this.#logger('Could not store the root object:', e)
+      }
     }
   }
 

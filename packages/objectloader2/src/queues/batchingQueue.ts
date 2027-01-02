@@ -10,6 +10,7 @@ export default class BatchingQueue<T> {
   #queue: KeyedQueue<string, T> = new KeyedQueue<string, T>()
   #batchSize: number
   #processFunction: (batch: T[]) => Promise<void>
+  #onError?: (error: unknown) => void
   #timeoutId: ReturnType<typeof setTimeout> | null = null
 
   #isProcessing = false
@@ -40,10 +41,13 @@ export default class BatchingQueue<T> {
     batchSize: number
     maxWaitTime: number
     processFunction: (batch: T[]) => Promise<void>
+    /** Called once, when a batch fails. Nothing is processed after that */
+    onError?: (error: unknown) => void
   }) {
     this.#batchSize = params.batchSize
     this.#processFunction = params.processFunction
     this.#batchTimeout = params.maxWaitTime
+    this.#onError = params.onError
   }
 
   async disposeAsync(): Promise<void> {
@@ -112,6 +116,7 @@ export default class BatchingQueue<T> {
     } catch (error) {
       console.error('Batch processing failed:', error)
       this.#isErrored = true
+      this.#onError?.(error)
     } finally {
       this.#isProcessing = false
     }

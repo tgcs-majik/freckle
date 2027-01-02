@@ -6,6 +6,8 @@ import { MemoryCache } from './MemoryCache.js'
 export interface Deferment {
   defer(params: { id: string }): [Promise<Base>, boolean]
   undefer(item: Item, requestItem: (id: string) => void): void
+  /** Nothing more will be found, because of this error */
+  fail(error: Error): void
   dispose(): void
 }
 
@@ -25,6 +27,9 @@ export class MemoryOnlyDeferment implements Deferment {
   undefer(): void {
     //no-op
   }
+  fail(): void {
+    //no-op
+  }
   dispose(): void {
     //no-op
   }
@@ -34,6 +39,7 @@ export class DefermentManager implements Deferment {
   private outstanding: Map<string, DeferredBase> = new Map()
   private logger: CustomLogger
   private disposed = false
+  private error?: Error
   private cache: MemoryCache
 
   constructor(logger: CustomLogger, cache?: MemoryCache) {
@@ -55,6 +61,7 @@ export class DefermentManager implements Deferment {
     if (item) {
       return [Promise.resolve(item.base!), true]
     }
+    if (this.error) return [Promise.reject(this.error), true]
     const deferredBase = this.outstanding.get(params.id)
     if (deferredBase) {
       return [deferredBase.getPromise(), true]
@@ -85,11 +92,17 @@ export class DefermentManager implements Deferment {
     }
   }
 
+  fail(error: Error): void {
+    this.error ??= error
+    for (const deferredBase of this.outstanding.values()) deferredBase.fail(error)
+    this.outstanding.clear()
+  }
+
   dispose(): void {
     if (this.disposed) return
     this.disposed = true
     this.logger('cleared deferments, left', this.outstanding.size)
-    this.outstanding.clear()
+    this.fail(new Error('The loader was closed'))
     this.cache.dispose()
   }
 }

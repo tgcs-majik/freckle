@@ -318,6 +318,18 @@ export class Viewer extends EventEmitter implements IViewer {
     }
 
     this.loaders[loader.resource] = loader
+    try {
+      await this.loadAndRender(loader, zoomToObject)
+    } finally {
+      loader.dispose()
+      /** The same model may be loading again already */
+      if (this.loaders[loader.resource] === loader) {
+        delete this.loaders[loader.resource]
+      }
+    }
+  }
+
+  private async loadAndRender(loader: Loader, zoomToObject: boolean) {
     const treeBuilt = await loader.load()
     if (treeBuilt) {
       const renderTree: RenderTree | null = this.tree.getRenderTree(loader.resource)
@@ -343,9 +355,6 @@ export class Viewer extends EventEmitter implements IViewer {
       this.requestRender(UpdateFlags.RENDER_RESET | UpdateFlags.SHADOWS)
       this.emit(ViewerEvent.LoadComplete, loader.resource)
     }
-
-    if (this.loaders[loader.resource]) this.loaders[loader.resource].dispose()
-    delete this.loaders[loader.resource]
   }
 
   public async cancelLoad(resource: string, unload = false) {
@@ -361,7 +370,8 @@ export class Viewer extends EventEmitter implements IViewer {
     try {
       if (this.tree.findSubtree(resource)) {
         if (this.loaders[resource]) {
-          await this.cancelLoad(resource, true)
+          /** This also removes what there is of the model already */
+          await this.cancelLoad(resource)
           return
         }
         delete this.loaders[resource]

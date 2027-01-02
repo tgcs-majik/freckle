@@ -1,6 +1,7 @@
-import { describe, test, expect } from 'vitest'
+import { describe, test, expect, vi } from 'vitest'
 import { Base, Item } from '../types/types.js'
 import { ObjectLoader2 } from './objectLoader2.js'
+import { ObjectLoader2Factory } from './objectLoader2Factory.js'
 import { IndexedDatabase } from './stages/indexedDatabase.js'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
 import { MemoryDatabase } from './stages/memory/memoryDatabase.js'
@@ -278,4 +279,136 @@ describe('objectloader2 with an unusual root', () => {
     expect(await loader.getTotalObjectCount()).toBe(1)
     await loader.disposeAsync()
   })
+})
+
+test('tells when the objects that are stored already cannot be read', async () => {
+  const root: Base = { id: 'root', speckle_type: 'Base', __closure: { child: 1 } }
+  const database = new MemoryDatabase()
+  database.getAll = (ids): Promise<(Item | undefined)[]> =>
+    ids[0] === 'root'
+      ? Promise.resolve([{ baseId: 'root', base: root }])
+      : Promise.reject(new Error('The database is broken'))
+  const loader = new ObjectLoader2({
+    rootId: 'root',
+    downloader: new MemoryDownloader('root', new Map()),
+    database,
+    deferments: new DefermentManager(() => {})
+  })
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+  const ids: string[] = []
+  const child = expect(loader.getObject({ id: 'child' })).rejects.toThrow(
+    'The database is broken'
+  )
+  await expect(
+    (async (): Promise<void> => {
+      for await (const { id } of loader.getObjectIterator()) {
+        ids.push(id)
+        // who reads the objects may also wait for one of them
+        await child
+      }
+    })()
+  ).rejects.toThrow('The database is broken')
+
+  expect(ids).toEqual(['root'])
+  // nothing more is read after an error, so this would wait for ever
+  await expect(loader.getObject({ id: 'another' })).rejects.toThrow(
+    'The database is broken'
+  )
+  logged.mockRestore()
+  await loader.disposeAsync()
+})
+
+test('tells who waits for an object that the root object cannot be downloaded', async () => {
+  const loader = ObjectLoader2Factory.createFromUrl({
+    serverUrl: 'http://server.example',
+    streamId: 'project',
+    objectId: 'root',
+    options: {
+      useCache: false,
+      fetch: (): Promise<Response> => Promise.resolve(new Response('', { status: 401 }))
+    }
+  })
+  const child = expect(loader.getObject({ id: 'child' })).rejects.toThrow(
+    'You do not have access!'
+  )
+
+  await expect(loader.getTotalObjectCount()).rejects.toThrow('You do not have access!')
+
+  await child
+  await loader.disposeAsync()
+})
+
+test('tells who waits for an object that the loader was closed', async () => {
+  const loader = ObjectLoader2Factory.createFromUrl({
+    serverUrl: 'http://server.example',
+    streamId: 'project',
+    objectId: 'root',
+    options: { useCache: false }
+  })
+  const child = expect(loader.getObject({ id: 'child' })).rejects.toThrow(
+    'The loader was closed'
+  )
+
+  await loader.disposeAsync()
+
+  await child
+})
+
+test.each([[undefined], ['no connection'], [new Error('no connection')]])(
+  'gives an error also if the download fails with %s',
+  async (reason) => {
+    const root: Base = { id: 'root', speckle_type: 'Base', __closure: { child: 1 } }
+    const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const loader = ObjectLoader2Factory.createFromUrl({
+      serverUrl: 'http://server.example',
+      streamId: 'project',
+      objectId: 'root',
+      options: {
+        indexedDB: new IDBFactory(),
+        keyRange: IDBKeyRange,
+        fetch: (_url, init): Promise<Response> =>
+          init?.method === 'POST'
+            ? // eslint-disable-next-line @typescript-eslint/prefer-promise-reject-errors
+              Promise.reject(reason)
+            : Promise.resolve(new Response(JSON.stringify(root)))
+      }
+    })
+
+    const objects = loader.getObjectIterator()
+    expect((await objects.next()).value).toEqual(root)
+    const error: unknown = await objects.next().catch((e: unknown) => e)
+    expect(error).toBeInstanceOf(Error)
+    if (reason) expect((error as Error).message).toContain('no connection')
+
+    logged.mockRestore()
+    await loader.disposeAsync()
+  }
+)
+
+test('gives all objects also if none can be stored', async () => {
+  const root: Base = { id: 'root', speckle_type: 'Base', __closure: { child: 1 } }
+  const child: Base = { id: 'child', speckle_type: 'Base' }
+  const database = new MemoryDatabase()
+  database.putAll = (): Promise<void> => Promise.reject(new Error('The disk is full'))
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const loader = new ObjectLoader2({
+    rootId: 'root',
+    downloader: new MemoryDownloader(
+      'root',
+      new Map([
+        ['root', root],
+        ['child', child]
+      ])
+    ),
+    database,
+    deferments: new DefermentManager(() => {})
+  })
+
+  const objects: Base[] = []
+  for await (const object of loader.getObjectIterator()) objects.push(object)
+
+  expect(objects).toEqual([root, child])
+  await loader.disposeAsync()
+  logged.mockRestore()
 })
