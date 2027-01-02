@@ -30,18 +30,18 @@ export const requestErrorHandlerFactory =
     )
   }
 
-export const requestActiveHandlerFactory = (deps: { logger: Logger }) => (job: Job) => {
-  const jobId = 'jobId' in job.data ? job.data.jobId : undefined
-  deps.logger.info({ jobId }, 'Preview job {jobId} processing started.')
-}
+export const requestActiveHandlerFactory =
+  (deps: { logger: Logger }) => (job: Job<JobPayload>) => {
+    const { jobId } = job.data
+    deps.logger.info({ jobId }, 'Preview job {jobId} processing started.')
+  }
 
 export const requestFailedHandlerFactory =
   (deps: { logger: Logger; buildUpdateObjectPreview: BuildUpdateObjectPreview }) =>
-  async (job: Job, err: Error) => {
+  async (job: Job<JobPayload>, reason?: string) => {
     const { logger, buildUpdateObjectPreview } = deps
-    const jobId = 'jobId' in job.data ? job.data.jobId : undefined
-    logger.error({ err, jobId }, 'Preview job {jobId} failed.')
-    if (!jobId) return
+    const { jobId } = job.data
+    logger.error({ reason, jobId }, 'Preview job {jobId} failed.')
     const { projectId, objectId } = fromJobId(jobId)
     const updateObjectPreview = await buildUpdateObjectPreview({ projectId })
     const updatedRecords = await updateObjectPreview({
@@ -49,18 +49,14 @@ export const requestFailedHandlerFactory =
         streamId: projectId,
         objectId,
         previewStatus: PreviewStatus.ERROR
-      }
+      },
+      // This can be late, when there is a picture already
+      expectedStatus: PreviewStatus.PENDING
     })
     if (updatedRecords.length < 1) {
       logger.warn(
         { projectId, objectId },
-        'No object preview was updated for {projectId}.{objectId} after a failed preview job. This may indicate that the object preview does not exist or that the project does not exist, or has moved regions.'
-      )
-    }
-    if (updatedRecords.length > 1) {
-      logger.warn(
-        { projectId, objectId, updatedRecords },
-        'Multiple object previews were updated for {projectId}.{objectId} after a failed preview job. This may indicate a data integrity issue.'
+        'No object preview was updated for {projectId}.{objectId} after a failed preview job. This may indicate that the object preview does not exist or that the project does not exist, has moved regions, or that the preview is not pending any more.'
       )
     }
   }

@@ -65,6 +65,10 @@ export type UpdateObjectPreview = (params: {
   > & {
     incrementAttempts?: boolean
   }
+  /**
+   * Leave a preview with another status as it is
+   */
+  expectedStatus?: ObjectPreview['previewStatus']
 }) => Promise<ObjectPreview[]>
 
 export type ObjectPreviewRequest = {
