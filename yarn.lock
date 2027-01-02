@@ -9228,6 +9228,7 @@ __metadata:
     "@types/express": "npm:^4.17.13"
     "@types/node": "npm:^26.6.12"
     "@types/pngjs": "npm:^6.0.5"
+    "@vitest/coverage-v8": "npm:^3.0.9"
     bull: "npm:^4.16.4"
     dotenv: "npm:^16.4.7"
     eslint: "npm:^9.4.0"

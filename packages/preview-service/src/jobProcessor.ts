@@ -2,32 +2,20 @@ import { Page, Browser, type ConsoleMessage } from 'puppeteer'
 import type { Logger } from 'pino'
 
 import type {
-  PreviewGenerator,
   JobPayload,
+  PreviewPageResult,
   PreviewResultPayload
 } from '@speckle/shared/workers/previews'
 import { AppState } from '@speckle/shared/workers'
-import { TIME_MS } from '@speckle/shared'
+import { ensureError, TIME_MS } from '@speckle/shared'
 
-declare global {
-  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
-  interface Window extends PreviewGenerator {}
-}
-
-type SharedArgs = {
+type JobArgs = {
   job: JobPayload
   port: number
   timeout: number
   logger: Logger
-}
-
-type JobArgs = SharedArgs & {
   browser: Browser
   getAppState: () => AppState
-}
-
-type PageArgs = SharedArgs & {
-  page: Page
 }
 
 const serializeConsoleMessage = (msg: ConsoleMessage): Record<string, unknown> => {
@@ -58,55 +46,57 @@ export const jobProcessor = async ({
   const jobMessage =
     'Processed job {jobId} with result {status}. It took {elapsed} seconds.'
   let page: Page | undefined = undefined
+  let loadStart: number | undefined = undefined
+  let loadEnd: number | undefined = undefined
+  /** How long each step took that was started, also when it failed */
+  const durations = () => ({
+    loadDurationSeconds:
+      loadStart === undefined ? undefined : (loadEnd ?? elapsed()) - loadStart,
+    renderDurationSeconds: loadEnd === undefined ? undefined : elapsed() - loadEnd
+  })
   try {
-    page = await browser.newPage()
+    const opened = (page = await browser.newPage())
+    logConsole(opened, logger)
 
-    const result = await pageFunction({ page, job, logger, port, timeout })
-    logger.info({ status: result.status, elapsed: elapsed() }, jobMessage)
-    return result
-  } catch (err: unknown) {
-    if (getAppState() === AppState.SHUTTINGDOWN) {
-      // likely that the job was cancelled due to the service shutting down
-      logger.warn({ err, elapsed: elapsed(), status: 'error' }, jobMessage)
-    } else {
-      logger.error({ err, elapsed: elapsed(), status: 'error' }, jobMessage)
+    // Only this event tells that a page crashed: what runs in the page then never ends
+    const crash = new Promise<never>((_, reject) => opened.on('error', reject))
+    const inPage = <T>(script: string) =>
+      Promise.race([opened.evaluate(script) as Promise<T>, crash])
+
+    await Promise.race([opened.goto(`http://127.0.0.1:${port}/index.html`), crash])
+    opened.setDefaultTimeout(timeout)
+
+    loadStart = elapsed()
+    await inPage(`window.load(${JSON.stringify(job)})`)
+    loadEnd = elapsed()
+    const result = await inPage<PreviewPageResult>('window.takeScreenshot()')
+
+    logger.info({ status: 'success', elapsed: elapsed() }, jobMessage)
+    return {
+      jobId: job.jobId,
+      status: 'success',
+      result: { ...result, ...durations() }
     }
-
-    const reason =
-      err instanceof Error
-        ? err.stack ?? err.toString()
-        : typeof err === 'object' && err !== null
-        ? err.toString()
-        : 'unknown error'
+  } catch (e) {
+    const err = ensureError(e, 'Unknown error in preview generation')
+    // when the service shuts down, that is likely why the job failed
+    const level = getAppState() === AppState.SHUTTINGDOWN ? 'warn' : 'error'
+    logger[level]({ err, elapsed: elapsed(), status: 'error' }, jobMessage)
 
     return {
       jobId: job.jobId,
       status: 'error',
-      result: {
-        durationSeconds: elapsed()
-      },
-      reason
+      reason: err.message,
+      result: { durationSeconds: elapsed(), ...durations() }
     }
   } finally {
     await page?.close()
   }
 }
 
-const pageFunction = async ({
-  page,
-  job,
-  port,
-  timeout,
-  logger
-}: PageArgs): Promise<PreviewResultPayload> => {
-  page.on('error', (err) => {
-    logger.error({ err }, 'Page crashed')
-    throw err
-  })
+const logConsole = (page: Page, logger: Logger) =>
   page.on('console', (msg) => {
     switch (msg.type()) {
-      case 'debug':
-        logger.debug(msg.text())
       case 'error':
         logger.warn({ err: serializeConsoleMessage(msg) }, 'Page error')
         break
@@ -118,68 +108,3 @@ const pageFunction = async ({
         break
     }
   })
-  await page.goto(`http://127.0.0.1:${port}/index.html`)
-  page.setDefaultTimeout(timeout)
-  const previewResult = await page.evaluate(async (job: JobPayload) => {
-    // ====================
-    // This code runs in the browser context and has no access to the outer scope.
-    // Puppeteer and window are available here, but @speckle/shared is not.
-    // ====================
-    const start = new Date().getTime()
-    let loadDone = start
-    let loadDurationSeconds = 0
-    try {
-      await window.load(job)
-      loadDone = new Date().getTime()
-      loadDurationSeconds = (loadDone - start) / 1000
-      console.log(`Loading completed in ${loadDurationSeconds} seconds`)
-    } catch (e) {
-      const loadErrored = new Date().getTime()
-      const err =
-        e instanceof Error
-          ? e
-          : new Error('Unknown error in preview generation while loading the object')
-
-      return {
-        reason: err.message,
-        screenshots: {},
-        loadDurationSeconds: (loadErrored - start) / 1000,
-        durationSeconds: (loadErrored - start) / 1000
-      }
-    }
-
-    try {
-      const renderResult = await window.takeScreenshot()
-      const renderDurationSeconds = (new Date().getTime() - loadDone) / 1000
-      console.log(`Render completed in ${renderDurationSeconds} seconds`)
-      return { ...renderResult, loadDurationSeconds, renderDurationSeconds }
-    } catch (e) {
-      const loadErrored = new Date().getTime()
-      const err =
-        e instanceof Error
-          ? e
-          : new Error('Unknown error in preview generation while loading the object')
-      return {
-        reason: err.message,
-        screenshots: {},
-        loadDurationSeconds,
-        renderDurationSeconds: (loadErrored - loadDone) / 1000,
-        durationSeconds: (loadErrored - start) / 1000
-      }
-    }
-    // ====================
-    // The code above runs in the browser context
-    // ====================
-  }, job)
-
-  if (previewResult.reason) {
-    return {
-      jobId: job.jobId,
-      status: 'error',
-      reason: previewResult.reason,
-      result: previewResult
-    }
-  }
-
-  return { jobId: job.jobId, status: 'success', result: previewResult }
-}
