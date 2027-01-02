@@ -14,6 +14,8 @@ const userAgents = {
     'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Safari/605.1.15',
   firefoxOnLinux:
     'Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0',
+  chromeOnAndroid:
+    'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36',
   safariOnIphone:
     'Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1'
 }
@@ -37,6 +39,11 @@ describe('getClientOperatingSystem', () => {
     expect(getClientOperatingSystem()).toBe(os)
   })
 
+  it('tells Android from Linux, which it gives as its platform', () => {
+    inBrowser({ platform: 'Linux armv81', userAgent: userAgents.chromeOnAndroid })
+    expect(getClientOperatingSystem()).toBe(OperatingSystem.Android)
+  })
+
   it.each(['Linux x86_64', 'FreeBSD amd64', 'SunOS'])(
     'looks at the user agent as well if the platform is %s',
     (platform) => {
@@ -49,9 +56,10 @@ describe('getClientOperatingSystem', () => {
     { userAgent: userAgents.chromeOnWindows, os: OperatingSystem.Windows },
     { userAgent: userAgents.safariOnMac, os: OperatingSystem.Mac },
     { userAgent: userAgents.firefoxOnLinux, os: OperatingSystem.Linux },
-    { userAgent: 'App/1.0 (Android 16)', os: OperatingSystem.Android },
-    { userAgent: 'App/1.0 (iPhone; iOS 26)', os: OperatingSystem.iOS },
+    { userAgent: userAgents.chromeOnAndroid, os: OperatingSystem.Android },
+    { userAgent: userAgents.safariOnIphone, os: OperatingSystem.iOS },
     { userAgent: 'App/1.0 (iPad; iOS 26)', os: OperatingSystem.iOS },
+    { userAgent: 'App/1.0 (iPod touch; iOS 15)', os: OperatingSystem.iOS },
     { userAgent: 'curl/8.5.0', os: OperatingSystem.Other }
   ])('knows $os by the user agent $userAgent', ({ userAgent, os }) => {
     inBrowser({ userAgent })
