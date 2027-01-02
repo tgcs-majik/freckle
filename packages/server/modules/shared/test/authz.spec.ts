@@ -1,3 +1,4 @@
+import { expectToThrow } from '@/test/assertionHelper'
 import { expect } from 'chai'
 import type { AuthContext, AuthFailedResult } from '@/modules/shared/authz'
 import {
@@ -5,6 +6,7 @@ import {
   authFailed,
   authSuccess,
   validateRole,
+  validateStreamRoleBuilderFactory,
   validateScope,
   allowForAllRegisteredUsersOnPublicStreamsWithPublicComments,
   allowForRegisteredUsersOnPublicStreamsEvenWithoutRole,
@@ -19,9 +21,10 @@ import {
   UnauthorizedError,
   ContextError,
   NotFoundError,
-  BaseError
+  BaseError,
+  DatabaseError
 } from '@/modules/shared/errors'
-import type { AvailableRoles } from '@speckle/shared'
+import type { AvailableRoles, StreamRoles } from '@speckle/shared'
 import { ensureError, Roles } from '@speckle/shared'
 import { TokenResourceIdentifierType } from '@/modules/core/graph/generated/graphql'
 import type { StreamRecord } from '@/modules/core/helpers/types'
@@ -232,6 +235,49 @@ describe('AuthZ @shared', () => {
       expect(authResult.error?.message).to.equal(error.message)
       expect(authResult.error?.name).to.equal(error.name)
     })
+  })
+
+  it('Role validation fails if the roles cannot be read', async () => {
+    const validate = (error: Error) =>
+      validateStreamRoleBuilderFactory({
+        getRoles: async () => {
+          throw error
+        }
+      })({ requiredRole: Roles.Stream.Reviewer })(buildEmptySuccess())
+
+    const broken = new DatabaseError('The database is gone')
+    const { authResult } = await validate(broken)
+    expect(authResult).to.deep.include({ authorized: false, error: broken })
+
+    const other = new Error('Something else')
+    expect(await expectToThrow(() => validate(other))).to.equal(other)
+  })
+
+  it('The role in a project is what counts for a project', async () => {
+    const roles = [
+      { name: Roles.Stream.Reviewer, weight: 1 },
+      { name: Roles.Stream.Contributor, weight: 2 },
+      { name: Roles.Stream.Owner, weight: 3 }
+    ] as UserRoleData<StreamRoles>[]
+    const validate = async (role?: StreamRoles) => {
+      const { authResult } = await validateStreamRoleBuilderFactory({
+        getRoles: async () => roles as UserRoleData<AvailableRoles>[]
+      } as Parameters<typeof validateStreamRoleBuilderFactory>[0])({
+        requiredRole: Roles.Stream.Contributor
+      })(
+        authSuccess({
+          auth: true,
+          role: Roles.Server.Admin,
+          ...(role ? { stream: { role } } : {})
+        } as unknown as AuthContext)
+      )
+      return authResult.authorized
+    }
+
+    expect(await validate()).to.be.false
+    expect(await validate(Roles.Stream.Reviewer)).to.be.false
+    expect(await validate(Roles.Stream.Contributor)).to.be.true
+    expect(await validate(Roles.Stream.Owner)).to.be.true
   })
 
   describe('Validate scopes', () => {
