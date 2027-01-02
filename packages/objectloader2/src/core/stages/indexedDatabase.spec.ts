@@ -120,7 +120,7 @@ describe('IndexedDatabase', () => {
     await Promise.resolve()
 
     const { value } = transaction.mock.results[0] as { value: IDBTransaction }
-    value.onerror?.(new Event('error'))
+    value.abort() // as the browser does when its storage is full
 
     await expect(put).rejects.toMatch('Transaction error')
   })

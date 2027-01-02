@@ -117,7 +117,8 @@ export class IndexedDatabase implements Database {
         })
         const store = transaction.objectStore(this.#storeName)
 
-        transaction.onerror = (): any => {
+        // Every failure ends here. A storage that is full gives no error before it
+        transaction.onabort = (): any => {
           reject(`Transaction error: ${transaction.error}`)
         }
         transaction.oncomplete = (): any => {

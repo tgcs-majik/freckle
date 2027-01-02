@@ -385,3 +385,30 @@ test.each([[undefined], ['no connection'], [new Error('no connection')]])(
     await loader.disposeAsync()
   }
 )
+
+test('gives all objects also if none can be stored', async () => {
+  const root: Base = { id: 'root', speckle_type: 'Base', __closure: { child: 1 } }
+  const child: Base = { id: 'child', speckle_type: 'Base' }
+  const database = new MemoryDatabase()
+  database.putAll = (): Promise<void> => Promise.reject(new Error('The disk is full'))
+  const logged = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const loader = new ObjectLoader2({
+    rootId: 'root',
+    downloader: new MemoryDownloader(
+      'root',
+      new Map([
+        ['root', root],
+        ['child', child]
+      ])
+    ),
+    database,
+    deferments: new DefermentManager(() => {})
+  })
+
+  const objects: Base[] = []
+  for await (const object of loader.getObjectIterator()) objects.push(object)
+
+  expect(objects).toEqual([root, child])
+  await loader.disposeAsync()
+  logged.mockRestore()
+})

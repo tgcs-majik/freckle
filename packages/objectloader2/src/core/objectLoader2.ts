@@ -151,8 +151,13 @@ export class ObjectLoader2 {
       }
     }
     if (!this.#isRootStored) {
-      await this.#database.putAll([rootItem])
-      this.#isRootStored = true
+      try {
+        await this.#database.putAll([rootItem])
+        this.#isRootStored = true
+      } catch (e) {
+        // All objects are there already, it is only downloaded again the next time
+        this.#logger('Could not store the root object:', e)
+      }
     }
   }
 
