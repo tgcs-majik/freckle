@@ -1,3 +1,4 @@
+import { err } from 'true-myth/result'
 import {
   ProjectNoAccessError,
   ProjectNotEnoughPermissionsError,
@@ -22,6 +23,7 @@ import {
 import { Loaders } from '../../../domain/loaders.js'
 import { AuthPolicy } from '../../../domain/policies.js'
 import { ensureCanAccessSavedViewFragment } from '../../../fragments/savedViews.js'
+import { canReadProjectPolicy } from '../canRead.js'
 
 export const canReadSavedViewPolicy: AuthPolicy<
   | typeof Loaders.getSavedView
@@ -62,6 +64,10 @@ export const canReadSavedViewPolicy: AuthPolicy<
 > =
   (loaders) =>
   async ({ userId, projectId, savedViewId, allowNonExistent }) => {
+    // A view can only be shared with people who can read its project
+    const canReadProject = await canReadProjectPolicy(loaders)({ userId, projectId })
+    if (canReadProject.isErr) return err(canReadProject.error)
+
     return await ensureCanAccessSavedViewFragment(loaders)({
       userId,
       projectId,

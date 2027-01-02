@@ -9,9 +9,11 @@ import {
 } from '../../../../tests/fakes.js'
 import { OverridesOf } from '../../../../tests/helpers/types.js'
 import {
+  ProjectNoAccessError,
   SavedViewNoAccessError,
   SavedViewNotFoundError
 } from '../../../domain/authErrors.js'
+import { ProjectVisibility } from '../../../domain/projects/types.js'
 import { SavedViewVisibility } from '../../../domain/savedViews/types.js'
 import { canReadSavedViewPolicy } from './canRead.js'
 
@@ -51,6 +53,59 @@ describe('canReadSavedViewPolicy', () => {
   it('fails for everybody else, even the owner of the project', async () => {
     const result = await buildSUT()(args)
     expect(result).toBeAuthErrorResult({ code: SavedViewNoAccessError.code })
+  })
+
+  describe('of a view that is shared', () => {
+    const shared = {
+      getSavedView: getSavedViewFake({
+        authorId: 'another-user-id',
+        visibility: SavedViewVisibility.public
+      })
+    }
+    const stranger = {
+      getProjectRole: async () => null,
+      getWorkspaceRole: async () => null
+    }
+
+    it('succeeds for everybody who can read the project', async () => {
+      const result = await buildSUT({
+        ...shared,
+        getProjectRole: async () => Roles.Stream.Reviewer,
+        getWorkspaceRole: async () => Roles.Workspace.Guest
+      })(args)
+      expect(result).toBeAuthOKResult()
+    })
+
+    it('succeeds for a stranger if the project is public', async () => {
+      const result = await buildSUT({
+        ...shared,
+        ...stranger,
+        getProject: getProjectFake({
+          workspaceId: 'workspace-id',
+          visibility: ProjectVisibility.Public
+        })
+      })({ ...args, userId: undefined })
+      expect(result).toBeAuthOKResult()
+    })
+
+    it.each([true, false])(
+      'fails for a stranger otherwise (may be missing: %s)',
+      async (allowNonExistent) => {
+        const result = await buildSUT({ ...shared, ...stranger })({
+          ...args,
+          allowNonExistent
+        })
+        expect(result).toBeAuthErrorResult({ code: ProjectNoAccessError.code })
+      }
+    )
+  })
+
+  it('fails for the author without access to the project', async () => {
+    const result = await buildSUT({
+      getProjectRole: async () => null,
+      getWorkspaceRole: async () => null
+    })({ ...args, userId: 'another-user-id' })
+    expect(result).toBeAuthErrorResult({ code: ProjectNoAccessError.code })
   })
 
   it('fails for a view that does not exist, unless that is allowed', async () => {
