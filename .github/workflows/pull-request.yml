@@ -72,7 +72,7 @@ jobs:
         # The commit under test is the merge of the pull request into its base
         run: |
           node utils/diff-coverage.mjs HEAD^1 packages/server packages/shared \
-            packages/objectloader2 packages/webhook-service
+            packages/monitor-deployment packages/objectloader2 packages/webhook-service
 
   ifc-importer:
     name: IFC importer

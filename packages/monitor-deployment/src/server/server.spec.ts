@@ -1,65 +1,100 @@
-import { startServer, stopServer } from '@/server/server.js'
 import { getDbClients } from '@/clients/knex.js'
-import { knex, type Knex } from 'knex'
-import { randomUUID } from 'crypto'
-import { once } from 'events'
-import type { Server } from 'http'
-import type { AddressInfo } from 'net'
+import { appFactory } from '@/observability/metricsApp.js'
+import { createDatabase } from '@/test/database.js'
+import { startMonitor } from '@/test/monitor.js'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 
-// the Postgres of docker-compose-deps.yml
-const postgresUrl = 'postgres://speckle:speckle@127.0.0.1'
-
-describe('the server of the monitor', () => {
-  const database = `monitor_test_${randomUUID().replaceAll('-', '')}`
-  let admin: Knex
-  let server: Server
-  const get = (path: string) =>
-    fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}${path}`)
+describe('the monitor of one database', () => {
+  let database: Awaited<ReturnType<typeof createDatabase>>
+  let monitor: Awaited<ReturnType<typeof startMonitor>>
 
   beforeAll(async () => {
-    admin = knex({ client: 'pg', connection: `${postgresUrl}/speckle` })
-    await admin.raw(`CREATE DATABASE ${database}`)
-    const db = knex({ client: 'pg', connection: `${postgresUrl}/${database}` })
-    for (const table of ['users', 'streams', 'commits', 'objects'])
-      await db.raw(`CREATE TABLE ${table} ("id" text)`)
-    await db.destroy()
-
-    vi.stubEnv('PG_CONNECTION_STRING', `${postgresUrl}/${database}`)
-    vi.stubEnv('METRICS_COLLECTION_PERIOD_SECONDS', '1')
-    server = startServer({ serveOnRandomPort: true }).metricsServer
-    await once(server, 'listening')
+    database = await createDatabase([
+      ...['users', 'streams', 'commits', 'objects'].map(
+        (table) => `CREATE TABLE ${table} ("id" text)`
+      ),
+      `CREATE TABLE file_uploads ("fileType" text, "convertedStatus" int, "fileSize" int)`,
+      `INSERT INTO file_uploads VALUES ('ifc', 2, 10), ('IFC', 2, 20), ('ifc', 3, 5), ('stl', 2, 7)`,
+      `CREATE TABLE object_preview ("previewStatus" int)`,
+      `INSERT INTO object_preview VALUES (1), (2), (2)`,
+      `CREATE TABLE webhooks_events (status int)`,
+      `INSERT INTO webhooks_events VALUES (0), (2), (2)`
+    ])
+    vi.stubEnv('PG_CONNECTION_STRING', database.url)
+    monitor = await startMonitor()
   })
   afterAll(async () => {
-    stopServer({ server })
-    for (const { client } of await getDbClients()) await client.destroy()
-    await admin.raw(`DROP DATABASE ${database} WITH (FORCE)`)
-    await admin.destroy()
+    await monitor?.stop(await getDbClients())
+    await database?.remove()
+  })
+
+  it('tells what it is', async () => {
+    const response = await monitor.get('/')
+    expect(await response.text()).toBe('Speckle database monitoring, at your service.')
   })
 
   it('answers with JSON when there is no such page', async () => {
-    const response = await get('/nothing')
+    const response = await monitor.get('/nothing')
     expect(response.status).toBe(404)
     expect(await response.json()).toEqual({ message: 'Not Found: /nothing' })
   })
 
   it('counts nothing in tables that Postgres has not analysed yet', async () => {
-    const counts = await vi.waitFor(
-      async () => {
-        const metrics = await (await get('/metrics')).text()
-        const lines = metrics.match(
-          /^speckle_db_(users|streams|commits|objects)\{.*$/gm
-        )
-        expect(lines).toHaveLength(4)
-        return lines?.map((line) => line.replace(/\{.*\}/, ''))
-      },
-      { timeout: 10_000, interval: 100 }
-    )
-    expect(counts?.sort()).toEqual([
-      'speckle_db_commits 0',
-      'speckle_db_objects 0',
-      'speckle_db_streams 0',
-      'speckle_db_users 0'
-    ])
+    expect(await monitor.metrics()).toMatchObject({
+      'speckle_db_users{}': 0,
+      'speckle_db_streams{}': 0,
+      'speckle_db_commits{region="main"}': 0,
+      'speckle_db_objects{region="main"}': 0
+    })
+  })
+
+  it('counts files, previews and webhooks by status, also where there are none', async () => {
+    const metrics = await monitor.metrics()
+    const only = (name: string) =>
+      Object.fromEntries(
+        Object.entries(metrics).filter(([key]) => key.startsWith(`${name}{`))
+      )
+    expect(only('speckle_db_fileimports')).toEqual({
+      'speckle_db_fileimports{filetype="ifc",status="2",region="main"}': 2,
+      'speckle_db_fileimports{filetype="ifc",status="3",region="main"}': 1,
+      'speckle_db_fileimports{filetype="stl",status="2",region="main"}': 1,
+      'speckle_db_fileimports{filetype="stl",status="3",region="main"}': 0
+    })
+    expect(only('speckle_db_filesize')).toEqual({
+      'speckle_db_filesize{filetype="ifc",region="main"}': 35,
+      'speckle_db_filesize{filetype="stl",region="main"}': 7
+    })
+    expect(only('speckle_db_previews')).toEqual({
+      'speckle_db_previews{region="main",status="0"}': 0,
+      'speckle_db_previews{region="main",status="1"}': 1,
+      'speckle_db_previews{region="main",status="2"}': 2,
+      'speckle_db_previews{region="main",status="3"}': 0
+    })
+    expect(only('speckle_db_webhooks')).toEqual({
+      'speckle_db_webhooks{status="0",region="main"}': 1,
+      'speckle_db_webhooks{status="1",region="main"}': 0,
+      'speckle_db_webhooks{status="2",region="main"}': 2,
+      'speckle_db_webhooks{status="3",region="main"}': 0
+    })
+  })
+
+  it('measures the database itself', async () => {
+    const metrics = await monitor.metrics()
+    expect(metrics['speckle_db_size{region="main"}']).toBeGreaterThan(1_000_000)
+    expect(metrics['speckle_db_max_connections{region="main"}']).toBeGreaterThan(0)
+    expect(metrics).toMatchObject({
+      'speckle_db_prepared_transactions{region="main"}': 0,
+      'speckle_db_max_prepared_transactions{region="main"}': expect.any(
+        Number
+      ) as number,
+      'speckle_db_tablesize{table="users",region="main"}': 0,
+      'speckle_db_tablesize{table="file_uploads",region="main"}': 8192,
+      'speckle_self_monitor_errors_monitoring_metrics{}': 0
+    })
+  })
+
+  it('collects the metrics once, also for a second app', () => {
+    appFactory()
+    expect(monitor.rounds).toHaveLength(1)
   })
 })
