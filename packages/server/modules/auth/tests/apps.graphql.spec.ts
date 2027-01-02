@@ -1,6 +1,7 @@
 /* eslint-disable camelcase */
 /* istanbul ignore file */
 import chai from 'chai'
+import { omit } from 'lodash-es'
 
 const expect = chai.expect
 
@@ -10,7 +11,7 @@ import {
   createPersonalAccessTokenFactory
 } from '@/modules/core/services/tokens'
 import { beforeEachContext, initializeTestServer } from '@/test/hooks'
-import { Scopes } from '@speckle/shared'
+import { Roles, Scopes } from '@speckle/shared'
 import {
   createAuthorizationCodeFactory,
   getAuthorizationCodeFactory,
@@ -27,7 +28,12 @@ import {
   storeUserServerAppTokenFactory,
   storePersonalApiTokenFactory
 } from '@/modules/core/repositories/tokens'
-import { createTestUser, type BasicTestUser } from '@/test/authHelper'
+import {
+  buildBasicTestUser,
+  createAuthTokenForUser,
+  createTestUser,
+  type BasicTestUser
+} from '@/test/authHelper'
 
 let sendRequest: Awaited<ReturnType<typeof initializeTestServer>>['sendRequest']
 
@@ -222,6 +228,60 @@ describe('GraphQL @apps-api', () => {
     const res2 = await sendRequest(testToken2, { query })
     expect(res2.body.errors).to.exist
     expect(res2.body.errors[0].extensions?.code).to.equal('FORBIDDEN')
+  })
+
+  describe('Changes of an app', () => {
+    const update = 'mutation ($app: AppUpdateInput!) { done: appUpdate(app: $app) }'
+    const remove = 'mutation ($id: String!) { done: appDelete(appId: $id) }'
+    const input = (id: string) => ({
+      id,
+      name: 'Changed',
+      description: 'Changed too',
+      scopes: [Scopes.Streams.Read],
+      redirectUrl: 'lol://what'
+    })
+    const appOf = (id: string) =>
+      db('server_apps').where({ id }).first<{ name: string; public: boolean }>()
+    const ofServer = 'spklpwerbi'
+
+    it('are for its author', async () => {
+      const query = 'mutation ($app: AppCreateInput!) { id: appCreate(app: $app) }'
+      const app = { ...omit(input(''), 'id'), name: 'Mine', public: false }
+      const created = await sendRequest(testToken, { query, variables: { app } })
+      const ofSomebody: string = created.body.data.id
+      const before = await appOf(ofSomebody)
+      expect(before).to.include({ name: 'Mine' })
+
+      for (const id of [ofSomebody, ofServer, 'nothing']) {
+        for (const body of [
+          { query: update, variables: { app: input(id) } },
+          { query: remove, variables: { id } }
+        ]) {
+          const res = await sendRequest(testToken2, body)
+          expect(res.body.errors[0].message).to.equal(
+            'You are not authorized to edit this app.'
+          )
+          expect(res.body.errors[0].extensions.code).to.equal('FORBIDDEN')
+        }
+      }
+      expect(await appOf(ofSomebody)).to.deep.equal(before)
+      expect(await appOf(ofServer)).to.be.ok
+    })
+
+    it('are also for an admin', async () => {
+      const admin = await createTestUser(
+        buildBasicTestUser({ role: Roles.Server.Admin })
+      )
+      const token = `Bearer ${await createAuthTokenForUser(admin.id)}`
+      const app = { ...input(ofServer), public: true }
+      const updated = await sendRequest(token, { query: update, variables: { app } })
+      expect(updated.body).to.deep.equal({ data: { done: true } })
+      expect(await appOf(ofServer)).to.include({ name: 'Changed', public: true })
+
+      const res = await sendRequest(token, { query: remove, variables: app })
+      expect(res.body).to.deep.equal({ data: { done: true } })
+      expect(await appOf(ofServer)).to.be.undefined
+    })
   })
 
   it('Should get the apps that i have created', async () => {

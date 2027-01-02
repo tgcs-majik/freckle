@@ -1,12 +1,15 @@
 import { db } from '@/db/knex'
-import { createAppFactory } from '@/modules/auth/repositories/apps'
+import {
+  createAppFactory,
+  createAuthorizationCodeFactory
+} from '@/modules/auth/repositories/apps'
 import {
   buildBasicTestUser,
   createAuthTokenForUser,
   createTestUser
 } from '@/test/authHelper'
 import { beforeEachContext } from '@/test/hooks'
-import { Scopes } from '@speckle/shared'
+import { Scopes, TIME_MS } from '@speckle/shared'
 import { expect } from 'chai'
 import type { Express } from 'express'
 import request from 'supertest'
@@ -99,5 +102,66 @@ describe('Access codes for apps @auth', () => {
       expect(res.status, message).to.equal(401)
       expect(res.body.err).to.include(message)
     }
+  })
+
+  describe('are refused', () => {
+    /** An app, and a code for it that is this old */
+    const createCode = async (age = 0) => {
+      const { id: appId, secret: appSecret } = await createApp('https://example.org')
+      const accessCode = await createAuthorizationCodeFactory({ db })({
+        appId,
+        userId: user.id,
+        challenge
+      })
+      await db('authorization_codes')
+        .where({ id: accessCode })
+        .update({ createdAt: new Date(Date.now() - age) })
+      return { appId, appSecret, accessCode, challenge }
+    }
+    const refuse = async (body: object, message: string) => {
+      const res = await exchange(body)
+      expect(res.status, message).to.equal(401)
+      expect(res.body).to.deep.equal({ err: message })
+    }
+
+    it('after ten minutes, with another challenge or without the secret', async () => {
+      await refuse(await createCode(11 * TIME_MS.minute), 'Access code expired')
+      await refuse(
+        { ...(await createCode()), challenge: 'another' },
+        'Code challenge mismatch. Ensure the same challenge is used for authentication and token exchange.'
+      )
+      await refuse(
+        { ...(await createCode()), appSecret: 'another' },
+        'Invalid app secret. Ensure the app secret is correct.'
+      )
+      expect((await exchange(await createCode(9 * TIME_MS.minute))).status).to.equal(
+        200
+      )
+    })
+
+    it('the second time', async () => {
+      const code = await createCode()
+      expect((await exchange(code)).status).to.equal(200)
+      await refuse(code, 'Access code not found.')
+    })
+
+    it('when a token is renewed with something wrong', async () => {
+      const { appId, appSecret, ...code } = await createCode()
+      const { refreshToken } = (await exchange({ appId, appSecret, ...code })).body
+      const good = { appId, appSecret, refreshToken }
+      const id = refreshToken.slice(0, 10)
+
+      await refuse({ ...good, refreshToken: 'another' }, 'Invalid request')
+      await refuse({ ...good, refreshToken: `${id}another` }, 'Invalid token')
+      await refuse({ ...good, appSecret: 'another' }, 'Invalid request')
+      expect((await exchange(good)).status).to.equal(200)
+
+      // six months are over
+      await db('refresh_tokens')
+        .where({ id })
+        .update({ createdAt: new Date(0) })
+      await refuse(good, 'Refresh token expired')
+      await refuse(good, 'Invalid request')
+    })
   })
 })

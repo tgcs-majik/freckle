@@ -6,7 +6,7 @@ import { beforeEachContext } from '@/test/hooks'
 import { localAuthRestApi } from '@/modules/auth/tests/helpers/registration'
 import { expectToThrow } from '@/test/assertionHelper'
 import { expect } from 'chai'
-import { createTestUser } from '@/test/authHelper'
+import { buildBasicTestUser, createTestUser } from '@/test/authHelper'
 import { createRandomEmail } from '@/modules/core/helpers/testHelpers'
 import cryptoRandomString from 'crypto-random-string'
 
@@ -111,5 +111,18 @@ describe('Password reset requests @passwordresets', () => {
     )
     expect(e).to.be.ok
     expect(e.message).to.contain('Invalid credentials')
+  })
+
+  it('Should not reset the password of a user who is gone', async () => {
+    const { id, email } = await createTestUser(buildBasicTestUser())
+    await request(app).post('/auth/pwdreset/request').send({ email }).expect(200)
+    const token = await ResetTokens().where({ email }).first()
+    await knex('users').where({ id }).delete()
+
+    const res = await request(app)
+      .post('/auth/pwdreset/finalize')
+      .send({ tokenId: token.id, password: 'a new password' })
+    expect(res.status).to.equal(400)
+    expect(res.text).to.equal('Invalid finalization request')
   })
 })
