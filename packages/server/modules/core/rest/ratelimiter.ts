@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import type { Request, RequestHandler, Response } from 'express'
 import type { RateLimitSuccess } from '@/modules/core/utils/ratelimiter'
 import {
@@ -60,11 +61,12 @@ export const addRateLimitHeadersToResponseFactory = (res: Response) => {
 }
 
 export const getSourceFromRequest = (req: Request): string => {
-  let source: string | null =
+  const token = getTokenFromRequest(req)
+  return (
     req?.context?.userId ||
-    getTokenFromRequest(req)?.substring(10) || // token ID
-    getIpFromRequest(req)
-
-  if (!source) source = 'unknown'
-  return source
+    // all of the token, as nobody has checked it yet, but not readable
+    (token && createHash('sha256').update(token).digest('hex')) ||
+    getIpFromRequest(req) ||
+    'unknown'
+  )
 }
