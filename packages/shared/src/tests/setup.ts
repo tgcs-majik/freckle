@@ -63,7 +63,7 @@ expect.extend({
       }
     }
 
-    if (expected?.value) {
+    if (expected && 'value' in expected) {
       const equals = this.equals(received.value, expected.value)
       if (!equals) {
         return {
@@ -154,7 +154,7 @@ expect.extend({
 
     if (expected.message) {
       const messageDoesntFit = isString(expected.message)
-        ? !expected.message.includes(expected.message)
+        ? !received.error.message.includes(expected.message)
         : !expected.message.test(received.error.message)
       if (messageDoesntFit) {
         return {
