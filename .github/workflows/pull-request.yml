@@ -74,7 +74,7 @@ jobs:
         run: |
           node utils/diff-coverage.mjs HEAD^1 packages/server packages/shared \
             packages/monitor-deployment packages/objectloader2 packages/preview-service \
-            packages/webhook-service
+            packages/viewer packages/webhook-service
 
   ifc-importer:
     name: IFC importer
