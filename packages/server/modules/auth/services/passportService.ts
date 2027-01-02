@@ -1,12 +1,12 @@
 import type { Strategy, AuthenticateOptions } from 'passport'
 import passport from 'passport'
 import type { Request, Response, NextFunction, RequestHandler } from 'express'
-import { ensureError, type Optional, throwUncoveredError } from '@speckle/shared'
+import { ensureError, type Optional } from '@speckle/shared'
 import { get, isArray, isObjectLike, isString } from 'lodash-es'
 import type { PassportAuthenticateHandlerBuilder } from '@/modules/auth/domain/operations'
 import { ExpectedAuthFailure } from '@/modules/auth/domain/const'
 import type { ResolveAuthRedirectPath } from '@/modules/serverinvites/services/operations'
-import type { BaseError } from '@/modules/shared/errors'
+import { BaseError } from '@/modules/shared/errors'
 
 const resolveInfoMessage = (
   info?: Optional<string | Record<string, unknown> | Array<string | undefined>>
@@ -25,48 +25,10 @@ const resolveInfoMessage = (
   return null
 }
 
-const resolveFailureType = (
-  info?: Optional<string | Record<string, unknown> | Array<string | undefined>>
-) => {
-  if (!info) return null
-  if (isString(info)) return null
-  if (isArray(info)) return null
-  if (isObjectLike(info)) {
-    const failureType = get(info, 'failureType')
-    if (
-      isString(failureType) &&
-      Object.values(ExpectedAuthFailure).includes(failureType as ExpectedAuthFailure)
-    ) {
-      return failureType as ExpectedAuthFailure
-    }
-  }
-  return null
-}
-
-const resolveEmail = (
-  info?: Optional<string | Record<string, unknown> | Array<string | undefined>>
-) => {
-  if (!info) return ''
-  if (isString(info)) return ''
-  if (isArray(info)) return ''
-  if (isObjectLike(info)) {
-    const email = get(info, 'email')
-    if (isString(email)) {
-      return email
-    }
-  }
-  return ''
-}
-
 const defaultErrorPath = (message: string) =>
   `/error?message=${encodeURIComponent(message)}`
 const unverifiedEmailPath = (email: string) =>
   `/error-email-verify?email=${encodeURIComponent(email)}`
-
-const buildRedirectUrl = (params: {
-  resolveAuthRedirectPath: ResolveAuthRedirectPath
-  path: string
-}) => new URL(params.path, params.resolveAuthRedirectPath()).toString()
 
 export const passportAuthenticationCallbackFactory =
   (context: {
@@ -82,151 +44,66 @@ export const passportAuthenticationCallbackFactory =
     info: Optional<string | Record<string, unknown> | Array<string | undefined>>
   ) => {
     const { strategy, req, res, next, resolveAuthRedirectPath } = context
+    const redirect = (path: string) =>
+      res.redirect(new URL(path, resolveAuthRedirectPath()).toString())
 
-    let e = callbackError
-    let failureType = resolveFailureType(info)
-
-    // WORKAROUND
-    // passportjs states that 'verify' method of the strategy should not pass in
-    // an error for user input problems.
-    // Unfortunately openid-client <6.0.0 does not provide a third 'info' parameter
-    // so we rely on user-input problems being passed to callback as errors.
-    // This is a workaround until we upgrade to openid-client >=6.0.0
-    if (e && ['oidc', 'google'].includes(strategy.toString()) && failureType === null) {
-      switch (e.constructor.name) {
-        case ExpectedAuthFailure.UserInputError:
-        case ExpectedAuthFailure.BlockedEmailDomainError:
-        case ExpectedAuthFailure.InviteNotFoundError:
-        case ExpectedAuthFailure.UnverifiedEmailSSOLoginError:
-          // the error was being overloaded with user input problem information
-          // so we need to extract it and set it as the info
-          // and set the error to null
-          failureType = e.constructor.name
-          info = {
-            message: ensureError(e).message,
-            email: (e as BaseError<{ email?: string }>).info().email
-          }
-          e = null
-          break
-        default:
-          // what we have is an unexpected error, so nothing needs to change
-          break
-      }
+    // Errors that the user can do something about lead to a page that tells what is wrong
+    if (
+      callbackError instanceof BaseError &&
+      callbackError.name in ExpectedAuthFailure
+    ) {
+      req.log.info(
+        { err: callbackError, strategy },
+        'Authentication refused for strategy "{strategy}"'
+      )
+      const { email } = callbackError.info()
+      return redirect(
+        callbackError.name === ExpectedAuthFailure.UnverifiedEmailSSOLoginError
+          ? unverifiedEmailPath(`${email}`)
+          : defaultErrorPath(callbackError.message)
+      )
     }
 
-    if (e) {
+    // invalid_grant is a common error from strategies such as Google and a number of reasons
+    // can cause it. Many user-related issues, so we will treat it as user-related.
+    // https://blog.timekit.io/google-oauth-invalid-grant-nightmare-and-how-to-fix-it-9f4efaf1da35
+    if (
+      get(callbackError, 'name') === 'TokenError' &&
+      get(callbackError, 'code') === 'invalid_grant'
+    ) {
+      req.log.warn(
+        { err: callbackError, strategy },
+        'Authentication error for strategy "{strategy}" encountered an Invalid Grant error'
+      )
+      return redirect(
+        defaultErrorPath('Failed to authenticate, please refer to your SSO provider.')
+      )
+    }
+
+    if (callbackError) {
       const err = ensureError(
-        e,
+        callbackError,
         'Unknown authentication error. Please contact server admins'
       )
-
-      // google will throw a TokenError for various reasons, such as invalid_grant, and the Google strategy will not call the verify method
-      if (err.name === 'TokenError' && 'code' in err) {
-        switch (err.code) {
-          // invalid_grant is a common error from strategies such as Google and a number of reasons
-          // can cause it. Many user-related issues, so we will treat it as user-related.
-          // https://blog.timekit.io/google-oauth-invalid-grant-nightmare-and-how-to-fix-it-9f4efaf1da35
-          case 'invalid_grant':
-            req.log.warn(
-              { err: e, strategy },
-              'Authentication error for strategy "{strategy}" encountered an Invalid Grant error'
-            )
-            res.redirect(
-              buildRedirectUrl({
-                resolveAuthRedirectPath,
-                path: defaultErrorPath(
-                  'Failed to authenticate, please refer to your SSO provider.'
-                )
-              })
-            )
-            return
-          default:
-            req.log.info(
-              // log at info level, as the error logging will be handled below
-              { err, strategy },
-              'Authentication error for strategy "{strategy}" encountered an unexpected TokenError of code "{err.code}"'
-            )
-          // fall through to the unknown error handler
-        }
-      }
-
-      // unknown and unexpected error
       req.log.error({ err, strategy }, 'Authentication error for strategy "{strategy}"')
       return next(err)
     }
 
-    if (user && failureType === null) {
+    if (user) {
       req.user = user
-      // user authenticated successfully
-      next()
-      return
+      return next()
     }
 
-    // no user, but no error either. This is expected in some cases (e.g. user input error)
-    // in this case, we need to redirect the user to the correct page
-    const infoMsg = resolveInfoMessage(info)
-    switch (failureType) {
-      case ExpectedAuthFailure.UserInputError:
-      case ExpectedAuthFailure.InvalidGrantError:
-        res.redirect(
-          buildRedirectUrl({
-            resolveAuthRedirectPath,
-            path: defaultErrorPath(
-              infoMsg ||
-                'Failed to authenticate, please try again. Contact server admins if this is a persistent error.'
-            )
-          })
-        )
-        return
-      case ExpectedAuthFailure.InviteNotFoundError:
-        res.redirect(
-          buildRedirectUrl({
-            resolveAuthRedirectPath,
-            path: defaultErrorPath(
-              infoMsg ||
-                'This server is invite only. The invite link may have expired or the invite may have been revoked. Please authenticate yourself through a valid invite link.'
-            )
-          })
-        )
-        return
-      case ExpectedAuthFailure.BlockedEmailDomainError:
-        res.redirect(
-          buildRedirectUrl({
-            resolveAuthRedirectPath,
-            path: defaultErrorPath(
-              infoMsg ||
-                'Please use your work email instead of a personal email address'
-            )
-          })
-        )
-        return
-
-      case ExpectedAuthFailure.UnverifiedEmailSSOLoginError:
-        const email = resolveEmail(info)
-        res.redirect(
-          buildRedirectUrl({
-            resolveAuthRedirectPath,
-            path: unverifiedEmailPath(email)
-          })
-        )
-        return
-      case null:
-        // unexpected error or missing info
-        req.log.error(
-          { info, authStrategy: strategy },
-          "Authentication error for strategy '{authStrategy}' encountered an unexpected failure type or 'info' parameter is missing or invalid"
-        )
-        const message = infoMsg || 'Failed to authenticate, contact server admins'
-        res.redirect(
-          buildRedirectUrl({
-            resolveAuthRedirectPath,
-            path: defaultErrorPath(message)
-          })
-        )
-        return
-      default:
-        throwUncoveredError(failureType)
-    }
+    // The service refused, or its answer was not valid
+    req.log.error(
+      { info, strategy },
+      'Authentication failed without an error for strategy "{strategy}"'
+    )
+    return redirect(
+      defaultErrorPath(
+        resolveInfoMessage(info) || 'Failed to authenticate, contact server admins'
+      )
+    )
   }
 
 /**

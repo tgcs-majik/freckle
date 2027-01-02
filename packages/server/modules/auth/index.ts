@@ -31,6 +31,7 @@ import googleStrategyBuilderFactory from '@/modules/auth/strategies/google'
 import localStrategyBuilderFactory from '@/modules/auth/strategies/local'
 import oidcStrategyBuilderFactory from '@/modules/auth/strategies/oidc'
 import { throwIfRateLimitedFactory } from '@/modules/core/utils/ratelimiter'
+import { signInWithServiceFactory } from '@/modules/auth/services/signIn'
 import { passportAuthenticateHandlerBuilderFactory } from '@/modules/auth/services/passportService'
 import {
   countAdminUsersFactory,
@@ -130,30 +131,31 @@ const createUser: CreateValidatedUser = async (...input) =>
     }
   )
 
-const commonBuilderDeps = {
+const commonDeps = {
   getServerInfo: getServerInfoFactory({ db }),
   getUserByEmail: legacyGetUserByEmailFactory({ db }),
-  buildFindOrCreateUser: async () => {
-    return findOrCreateUserFactory({
+  validateServerInvite,
+  finalizeInvitedServerRegistration,
+  resolveAuthRedirectPath
+}
+const serviceBuilderDeps = {
+  signIn: signInWithServiceFactory({
+    ...commonDeps,
+    findOrCreateUser: findOrCreateUserFactory({
       createUser,
       findPrimaryEmailForUser: findPrimaryEmailForUserFactory({ db })
     })
-  },
-  validateServerInvite,
-  finalizeInvitedServerRegistration,
-  resolveAuthRedirectPath,
+  }),
   passportAuthenticateHandlerBuilder: passportAuthenticateHandlerBuilderFactory({
     resolveAuthRedirectPath
   })
 }
 const setupStrategies = setupStrategiesFactory({
-  githubStrategyBuilder: githubStrategyBuilderFactory({
-    ...commonBuilderDeps
-  }),
-  azureAdStrategyBuilder: azureAdStrategyBuilderFactory({ ...commonBuilderDeps }),
-  googleStrategyBuilder: googleStrategyBuilderFactory({ ...commonBuilderDeps }),
+  githubStrategyBuilder: githubStrategyBuilderFactory(serviceBuilderDeps),
+  azureAdStrategyBuilder: azureAdStrategyBuilderFactory(serviceBuilderDeps),
+  googleStrategyBuilder: googleStrategyBuilderFactory(serviceBuilderDeps),
   localStrategyBuilder: localStrategyBuilderFactory({
-    ...commonBuilderDeps,
+    ...commonDeps,
     validateUserPassword: validateUserPasswordFactory({
       getUserByEmail: getUserByEmailFactory({ db })
     }),
@@ -162,7 +164,7 @@ const setupStrategies = setupStrategiesFactory({
       rateLimiterEnabled: isRateLimiterEnabled()
     })
   }),
-  oidcStrategyBuilder: oidcStrategyBuilderFactory({ ...commonBuilderDeps }),
+  oidcStrategyBuilder: oidcStrategyBuilderFactory(serviceBuilderDeps),
   createAuthorizationCode: createAuthorizationCodeFactory({ db }),
   getUser: legacyGetUserFactory({ db }),
   emitEvent: getEventBus().emit

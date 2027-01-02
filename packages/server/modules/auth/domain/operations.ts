@@ -4,11 +4,15 @@ import type {
   ServerAppListItem,
   UserServerApp
 } from '@/modules/auth/domain/types'
-import type { ScopeRecord } from '@/modules/auth/helpers/types'
+import type {
+  AuthStrategyPassportUser,
+  ScopeRecord
+} from '@/modules/auth/helpers/types'
 import type {
   AuthorizationCodeRecord,
   RefreshTokenRecord
 } from '@/modules/auth/repositories'
+import type { UserSignUpContext } from '@/modules/core/domain/users/types'
 import type { ServerAppRecord } from '@/modules/core/helpers/types'
 import type { MarkNullableOptional } from '@/modules/shared/helpers/typeHelper'
 import type { Optional, ServerScope } from '@speckle/shared'
@@ -100,6 +104,20 @@ export type CreateAppTokenFromAccessCode = (params: {
   token: string
   refreshToken: string
 }>
+
+/**
+ * Signs in the user that another service has identified
+ */
+export type SignInWithService = (
+  req: UserSignUpContext['req'],
+  service: string,
+  user: {
+    email: Optional<string>
+    name: string
+    bio?: string
+    avatar?: string
+  }
+) => Promise<AuthStrategyPassportUser>
 
 export type PassportAuthenticateHandlerBuilder = (
   strategy: Strategy | string,
