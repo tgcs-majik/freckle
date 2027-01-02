@@ -72,9 +72,10 @@ async function doTask(
   )
 
   // Mark task as started
-  await mainDbPrivate.raw(
-    `NOTIFY file_import_started, '${task.id}:::${task.streamId}::::::'`
-  )
+  await mainDbPrivate.raw('SELECT pg_notify(?, ?)', [
+    'file_import_started',
+    `${task.id}:::${task.streamId}::::::`
+  ])
   taskLogger.info(
     {
       mainDbConnectionString
@@ -335,11 +336,10 @@ async function doTask(
     metricOperationErrors.labels(fileTypeForMetric).inc()
   } finally {
     const { streamId, branchName } = branchMetadata
-    await mainDbPrivate.raw(
-      `NOTIFY file_import_update, '${task.id}:::${streamId}:::${branchName}:::${
-        newBranchCreated ? 1 : 0
-      }'`
-    )
+    await mainDbPrivate.raw('SELECT pg_notify(?, ?)', [
+      'file_import_update',
+      `${task.id}:::${streamId}:::${branchName}:::${newBranchCreated ? 1 : 0}`
+    ])
   }
   metricDurationEnd({ op: fileTypeForMetric })
   metricInputFileSize.labels(fileTypeForMetric).observe(fileSizeForMetric)
