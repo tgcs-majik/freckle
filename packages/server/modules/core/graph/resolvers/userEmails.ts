@@ -21,6 +21,7 @@ import {
   deleteVerificationsFactory,
   getPendingVerificationByEmailFactory
 } from '@/modules/emails/repositories'
+import { EmailVerificationRequestError } from '@/modules/emails/errors'
 import { renderEmail } from '@/modules/emails/services/emailRendering'
 import { sendEmail } from '@/modules/emails/services/sending'
 import { getUserFactory } from '@/modules/core/repositories/users'
@@ -124,18 +125,15 @@ export default {
       return ctx.loaders.users.getUser.load(ctx.userId!)
     },
     requestNewEmailVerification: async (_parent, args, ctx) => {
-      const userIdToOperateOn = args.input.id
-      const logger = ctx.log.child({
-        userIdToOperateOn
+      const { id } = args.input
+      const ownEmail = await findEmailFactory({ db })({ id, userId: ctx.userId! })
+      if (!ownEmail) throw new EmailVerificationRequestError('Email not found')
+
+      await withOperationLogging(async () => await requestNewEmailVerification(id), {
+        logger: ctx.log.child({ emailId: id }),
+        operationName: 'requestNewEmailVerification',
+        operationDescription: `Request a new email verification`
       })
-      await withOperationLogging(
-        async () => await requestNewEmailVerification(userIdToOperateOn),
-        {
-          logger,
-          operationName: 'requestNewEmailVerification',
-          operationDescription: `Request a new email verification`
-        }
-      )
       return null
     },
     verify: async (_parent, args, ctx) => {
