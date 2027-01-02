@@ -20,21 +20,19 @@ def process_job(
     job_payload: str,
 ) -> None:
     work_dir = Path(work_dir_path)
-    outcome = None
     try:
         # Forcefully reset metrics,
         # we don't want it to reuse any server/user ids between jobs
         metrics.METRICS_TRACKER = None
         metrics.HOST_APP = "ifc"
-        print(job_payload)
-
         job = FileimportPayload.model_validate_json(job_payload)
         start = time.time()
 
         client = setup_client(job)
 
+        # not under the name that the user gave, which can point to another folder
         file_path = client.file_import.download_file(
-            job.project_id, job.blob_id, work_dir.joinpath(job.file_name)
+            job.project_id, job.blob_id, work_dir.joinpath("model.ifc")
         )
         download_end = time.time()
         download_duration = download_end - start
@@ -57,9 +55,8 @@ def process_job(
     except Exception as ex:
         stack_trace = traceback.format_exc()
         outcome = FileimportError(reason=str(ex), stack_trace=stack_trace)
-    finally:
-        if outcome:
-            pprint(outcome)
-            work_dir.joinpath("result.json").write_text(
-                FileimportResult(outcome=outcome).model_dump_json()
-            )
+
+    pprint(outcome)
+    _ = work_dir.joinpath("result.json").write_text(
+        FileimportResult(outcome=outcome).model_dump_json()
+    )

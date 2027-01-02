@@ -32,6 +32,11 @@ uv run python -V # check installation
 # Using tooling
 uv run pre-commit run --all-files
 uv run ruff format
+
+# Tests, with the lines that they do not run
+uv run coverage run -m pytest
+uv run coverage combine
+uv run coverage report -m
 ```
 
 To run the service, copy the `.env.example` as `.env` and fill the environment variables. Then use `main.py` as the entrypoint.

@@ -17,7 +17,13 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["asyncpg-stubs>=0.30.2", "colorama>=0.4.6", "ruff>=0.12.2"]
+dev = [
+    "asyncpg-stubs>=0.30.2",
+    "colorama>=0.4.6",
+    "coverage>=7.10",
+    "pytest>=9",
+    "ruff>=0.12.2",
+]
 
 [tool.ruff]
 exclude = [".venv", "**/*.yml"]
@@ -45,3 +51,9 @@ select = [
 [build-system]
 requires = ["hatchling", "hatch-vcs"]
 build-backend = "hatchling.build"
+
+[tool.coverage.run]
+branch = true
+source = ["."]
+omit = ["tests/*"]
+patch = ["subprocess"]
