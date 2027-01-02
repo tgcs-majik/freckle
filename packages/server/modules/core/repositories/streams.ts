@@ -2,6 +2,7 @@ import {
   clamp,
   groupBy,
   has,
+  isBoolean,
   isNaN,
   isNull,
   isObjectLike,
@@ -988,10 +989,6 @@ export const getStreamsSourceAppsFactory =
     return mapValues(mappedToSets, (v) => [...v.values()])
   }
 
-const isProjectUpdateInput = (
-  i: StreamUpdateInput | ProjectUpdateInput
-): i is ProjectUpdateInput => has(i, 'visibility')
-
 export const updateStreamFactory =
   (deps: { db: Knex }): UpdateStreamRecord =>
   async (update: StreamUpdateInput | ProjectUpdateInput) => {
@@ -1003,18 +1000,12 @@ export const updateStreamFactory =
       (v) => isNull(v) || isUndefined(v)
     )
 
-    if (isProjectUpdateInput(update)) {
-      if (has(update, 'visibility')) {
-        validUpdate.visibility = mapGqlToDbProjectVisibility(
-          update.visibility || 'PRIVATE'
-        )
-      }
-    } else {
-      if (has(update, 'isPublic')) {
-        validUpdate.visibility = update.isPublic
-          ? ProjectRecordVisibility.Public
-          : ProjectRecordVisibility.Private
-      }
+    if ('visibility' in update && update.visibility) {
+      validUpdate.visibility = mapGqlToDbProjectVisibility(update.visibility)
+    } else if ('isPublic' in update && isBoolean(update.isPublic)) {
+      validUpdate.visibility = update.isPublic
+        ? ProjectRecordVisibility.Public
+        : ProjectRecordVisibility.Private
     }
 
     if (

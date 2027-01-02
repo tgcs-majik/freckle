@@ -13,7 +13,8 @@ import {
   ProjectVisibility,
   TokenResourceIdentifierType,
   UpdateProjectDocument,
-  UpdateProjectRoleDocument
+  UpdateProjectRoleDocument,
+  UpdateStreamDocument
 } from '@/modules/core/graph/generated/graphql'
 import { Roles } from '@/modules/core/helpers/mainConstants'
 import { updateUserServerRoleFactory } from '@/modules/core/repositories/users'
@@ -133,13 +134,22 @@ describe('Managing projects', () => {
     })
 
     it('leaves what is empty', async () => {
-      const { id } = await createProject({ name: 'before', description: 'text' })
-      const res = await update({ id, name: '', description: null })
-      expect(res).to.not.haveGraphQLErrors()
-      expect(await read(id)).to.deep.include({
-        name: 'before',
-        description: 'text'
+      const before = { name: 'before', description: 'text' }
+      const { id } = await createProject({ ...before, isPublic: true })
+      const expected = { ...before, visibility: ProjectVisibility.Public }
+
+      const empty = { name: '', description: null }
+      expect(
+        await update({ id, ...empty, visibility: null })
+      ).to.not.haveGraphQLErrors()
+      expect(await read(id)).to.deep.include(expected)
+
+      // The same for older clients
+      const res = await apollo.execute(UpdateStreamDocument, {
+        stream: { id, ...empty, isPublic: null }
       })
+      expect(res).to.not.haveGraphQLErrors()
+      expect(await read(id)).to.deep.include(expected)
     })
 
     it('stops the comments of the public in a project that is private', async () => {
