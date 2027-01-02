@@ -16,7 +16,7 @@ export const init: MetricInitializer = (config) => {
         "SELECT reltuples AS estimate FROM pg_class WHERE relname = 'users' LIMIT 1;"
       )
       if (usersEstimate.rows.length) {
-        users.set({ ...labels }, Math.max(usersEstimate.rows[0]?.estimate))
+        users.set({ ...labels }, Math.max(usersEstimate.rows[0]?.estimate, 0))
       }
     } catch (err) {
       logger.warn(

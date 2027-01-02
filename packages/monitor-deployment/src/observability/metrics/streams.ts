@@ -17,7 +17,7 @@ export const init: MetricInitializer = (config) => {
         "SELECT reltuples AS estimate FROM pg_class WHERE relname = 'streams' LIMIT 1;"
       )
       if (streamsEstimate.rows.length) {
-        streams.set({ ...labels }, Math.max(streamsEstimate.rows[0]?.estimate))
+        streams.set({ ...labels }, Math.max(streamsEstimate.rows[0]?.estimate, 0))
       }
     } catch (err) {
       logger.warn(
