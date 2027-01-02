@@ -1,4 +1,4 @@
-import { describe, it, expect, afterEach, beforeEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { parseFeatureFlags } from './index.js'
 import { FeatureFlags } from './featureFlags.js'
 
@@ -122,5 +122,25 @@ describe('parseFeatureFlags', () => {
       FF_AUTOMATE_MODULE_ENABLED: ''
     })
     expect(flags.FF_AUTOMATE_MODULE_ENABLED).toBe(false)
+  })
+})
+
+describe('getFeatureFlags', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs()
+  })
+
+  it('reads the environment once', async () => {
+    vi.resetModules()
+    vi.stubEnv('DISABLE_ALL_FFS', 'false')
+    vi.stubEnv('ENABLE_ALL_FFS', 'false')
+    vi.stubEnv('FF_SAVED_VIEWS_ENABLED', 'true')
+    const { getFeatureFlags } = await import('./index.js')
+
+    const flags = getFeatureFlags()
+    expect(flags.FF_SAVED_VIEWS_ENABLED).toBe(true)
+
+    vi.stubEnv('FF_SAVED_VIEWS_ENABLED', 'false')
+    expect(getFeatureFlags()).toBe(flags)
   })
 })

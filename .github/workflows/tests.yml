@@ -194,6 +194,16 @@ jobs:
     continue-on-error: ${{ inputs.CONTINUE_ON_ERROR }}
     permissions:
       contents: read
+    services:
+      redis:
+        image: redis:7.2.4
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5

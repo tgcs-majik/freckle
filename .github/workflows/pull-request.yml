@@ -38,8 +38,6 @@ jobs:
         run: yarn eslint:projectwide
       - name: Check types
         run: yarn workspaces foreach --all --parallel --verbose run lint:ci
-      - name: Test shared
-        run: yarn workspace @speckle/shared test:single-run
       - name: Test objectloader2
         run: yarn workspace @speckle/objectloader2 test:single-run
       - name: Test objectsender
@@ -57,6 +55,8 @@ jobs:
         run: |
           cp .env.test-example .env.test
           yarn test:ci --exclude tests/main.spec.ts
+      - name: Test shared
+        run: yarn workspace @speckle/shared test:single-run
       - name: Test fileimport-service
         run: yarn workspace @speckle/fileimport-service test
       - name: Test monitor-deployment
