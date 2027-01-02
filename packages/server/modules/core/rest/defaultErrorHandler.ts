@@ -72,8 +72,14 @@ export const defaultErrorHandler: ErrorRequestHandler = (err, req, res, next) =>
   // Add the error to the request context, this allows it to be logged by pino-http
   if (!req.context) req.context = { auth: false }
   if (!req.context.err) req.context.err = e
+
+  // Too late for another answer. Express closes the connection, so that nobody takes
+  // what was sent for complete
+  if (res.headersSent) {
+    return next(err)
+  }
+
   res.status(resolveStatusCode(e)).json({
     error: resolveErrorInfo(e)
   })
-  next(err)
 }
