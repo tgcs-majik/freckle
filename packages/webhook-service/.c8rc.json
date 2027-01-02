@@ -2,5 +2,10 @@
   "reporter": ["lcov", "text-summary"],
   "all": true,
   "src": ["src"],
-  "include": ["src/**"]
+  "include": ["src/**"],
+  "check-coverage": true,
+  "lines": 100,
+  "branches": 100,
+  "functions": 100,
+  "statements": 100
 }
