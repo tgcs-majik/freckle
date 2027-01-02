@@ -137,7 +137,7 @@ export const localAuthRestApi = (params: { express: Express }) => {
 
   const authCheck = async (params: { token: string }) => {
     const query =
-      'query LocalAuthRestApiAuthCheck { activeUser { id email name role emails { id email verified } } }'
+      'query LocalAuthRestApiAuthCheck { activeUser { id email name bio role emails { id email verified } } }'
     const res = await request(express)
       .post('/graphql')
       .set('Authorization', `Bearer ${params.token}`)
@@ -153,6 +153,7 @@ export const localAuthRestApi = (params: { express: Express }) => {
           id: string
           name: string
           email: string
+          bio: string | null
           role: string
           emails: Array<{ id: string; email: string; verified: boolean }>
         }

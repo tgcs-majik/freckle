@@ -14,9 +14,24 @@ import { testApolloServer } from '@/test/graphqlHelper'
 import { beforeEachContext } from '@/test/hooks'
 import { captureCreatedInvite } from '@/test/speckle-helpers/inviteHelper'
 import { expect } from 'chai'
-import type { Express } from 'express'
+import type { Express as App, Request } from 'express'
+import type { StrategyCreated } from 'passport'
 import passport from 'passport'
+import type { OIDCStrategy } from 'passport-azure-ad'
 import request from 'supertest'
+
+type MicrosoftInternals = {
+  _options: { redirectUrl: string; scope: string }
+  _verify: (
+    req: Request,
+    iss: string,
+    sub: string,
+    profile: object,
+    accessToken: string,
+    refreshToken: string,
+    done: (err: Error | null, user?: Express.User) => void
+  ) => void
+}
 
 const createUserEmail = createUserEmailFactory({ db })
 const updateServerInfo = updateServerInfoFactory({ db })
@@ -26,7 +41,7 @@ describe('Sign in with another service @auth', () => {
   const challenge = 'the challenge'
   const env = { ...process.env }
   let provider: Awaited<ReturnType<typeof startSignInProvider>>
-  let app: Express
+  let app: App
   let restApi: LocalAuthRestApiHelpers
 
   before(async () => {
@@ -43,7 +58,12 @@ describe('Sign in with another service @auth', () => {
       GOOGLE_CLIENT_SECRET: clientSecret,
       STRATEGY_GITHUB: 'true',
       GITHUB_CLIENT_ID: clientId,
-      GITHUB_CLIENT_SECRET: clientSecret
+      GITHUB_CLIENT_SECRET: clientSecret,
+      STRATEGY_AZURE_AD: 'true',
+      AZURE_AD_ORG_NAME: 'Our company',
+      AZURE_AD_IDENTITY_METADATA: 'https://localhost/.well-known/openid-configuration',
+      AZURE_AD_CLIENT_ID: clientId,
+      AZURE_AD_CLIENT_SECRET: clientSecret
     })
     ;({ app } = await beforeEachContext())
     restApi = localAuthRestApi({ express: app })
@@ -51,7 +71,9 @@ describe('Sign in with another service @auth', () => {
 
     // These two know the addresses of their service by themselves
     const { _strategies: strategies } = passport as unknown as {
-      _strategies: Record<string, { _oauth2: object }>
+      _strategies: Record<string, { _oauth2: object }> & {
+        'azuread-openidconnect': OIDCStrategy
+      }
     }
     for (const [name, urls] of Object.entries({
       google: { _userProfileURL: `${url}/userinfo` },
@@ -62,6 +84,32 @@ describe('Sign in with another service @auth', () => {
         _authorizeUrl: `${url}/authorize`,
         _accessTokenUrl: `${url}/token`
       })
+    }
+
+    // The library for Microsoft only speaks HTTPS, so only what follows it is tested
+    const microsoft = strategies['azuread-openidconnect']
+    microsoft.authenticate = function (
+      this: StrategyCreated<OIDCStrategy> & MicrosoftInternals,
+      req: Request
+    ) {
+      if (req.method === 'GET') {
+        const query = new URLSearchParams({
+          client_id: clientId, // eslint-disable-line camelcase
+          redirect_uri: this._options.redirectUrl, // eslint-disable-line camelcase
+          scope: this._options.scope
+        })
+        return this.redirect(`${url}/authorize?${query}`)
+      }
+
+      if (req.body.code !== provider.code) return this.fail('The reason')
+      const profile = {
+        oid: '1',
+        displayName: provider.user.name,
+        _json: provider.user
+      }
+      this._verify(req, 'iss', 'sub', profile, 'access', 'refresh', (err, user) =>
+        err ? this.error(err) : this.success(user!)
+      )
     }
   })
 
@@ -76,13 +124,18 @@ describe('Sign in with another service @auth', () => {
     await updateServerInfo({ inviteOnly: false })
   })
 
-  it('is offered by the server', async () => {
+  const offered = async (): Promise<unknown> => {
     const res = await request(app)
       .post('/graphql')
       .send({ query: '{ serverInfo { authStrategies { id name url } } }' })
-    expect(res.body.data.serverInfo.authStrategies).to.have.deep.members([
+    return res.body.data.serverInfo.authStrategies
+  }
+
+  it('is offered by the server', async () => {
+    expect(await offered()).to.have.deep.members([
       { id: 'google', name: 'Google', url: '/auth/goog' },
       { id: 'github', name: 'Github', url: '/auth/gh' },
+      { id: 'azuread', name: 'Our company', url: '/auth/azure' },
       { id: 'oidc', name: 'Our provider', url: '/auth/oidc' },
       { id: 'local', name: 'Local', url: '/auth/local' }
     ])
@@ -91,7 +144,8 @@ describe('Sign in with another service @auth', () => {
   const services = [
     { service: 'OpenID Connect', path: '/auth/oidc' },
     { service: 'Google', path: '/auth/goog' },
-    { service: 'GitHub', path: '/auth/gh' }
+    { service: 'GitHub', path: '/auth/gh' },
+    { service: 'Microsoft', path: '/auth/azure' }
   ]
   services.forEach(({ service, path }) =>
     describe(`(${service})`, () => {
@@ -113,10 +167,13 @@ describe('Sign in with another service @auth', () => {
 
         const callback = new URL(target.searchParams.get('redirect_uri')!)
         const state = target.searchParams.get('state')
-        return await browser.get(callback.pathname).query({
+        const params = {
           ...(state ? { state } : {}),
           ...(answer.error ? answer : { code: provider.code, ...answer })
-        })
+        }
+        return service === 'Microsoft'
+          ? await browser.post(callback.pathname).type('form').send(params)
+          : await browser.get(callback.pathname).query(params)
       }
 
       const signIn = async (...args: Parameters<typeof goAndComeBack>) => {
@@ -235,6 +292,12 @@ describe('Sign in with another service @auth', () => {
           const { user } = await signIn({ email: createRandomEmail() })
           expect(user.name).to.equal('username')
         })
+
+        it('takes what the user tells about themselves', async () => {
+          const bio = 'Writes programs'
+          const { user } = await signIn({ email: createRandomEmail(), bio })
+          expect(user.bio).to.equal(bio)
+        })
       } else {
         it('needs a name', async () => {
           const { page, message } = await refusal({ email: createRandomEmail() })
@@ -260,4 +323,17 @@ describe('Sign in with another service @auth', () => {
       }
     })
   )
+
+  // Makes the app again, so it has a place after the others
+  describe('(without the name of an organisation)', () => {
+    it('calls Microsoft by its own name', async () => {
+      delete process.env.AZURE_AD_ORG_NAME
+      ;({ app } = await beforeEachContext())
+      expect(await offered()).to.deep.include({
+        id: 'azuread',
+        name: 'Microsoft',
+        url: '/auth/azure'
+      })
+    })
+  })
 })

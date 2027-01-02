@@ -603,9 +603,9 @@ describe('Auth @auth', () => {
       })
 
       SUT(
-        null,
+        new UserInputError('The reason'),
         { id: cryptoRandomString({ length: 4 }), email: createRandomEmail() },
-        { failureType: 'UserInputError' }
+        undefined
       )
       expect(
         res._getRedirectUrl().includes('/error'),
@@ -656,7 +656,7 @@ describe('Auth @auth', () => {
         'next request handler should not have been called'
       ).to.equal(0)
     })
-    it('Should handle case where there is a user-derived failure and no user', async () => {
+    it('Should handle case where the service gives its reasons and no user', async () => {
       const req = httpMocks.createRequest()
       req.log = logger
       const res = httpMocks.createResponse()
@@ -676,7 +676,7 @@ describe('Auth @auth', () => {
         resolveAuthRedirectPath: () => getFrontendOrigin()
       })
 
-      SUT(null, undefined, { failureType: 'UserInputError' })
+      SUT(null, undefined, ['The', undefined, 'reason'])
       expect(
         res._getRedirectUrl().includes('/error'),
         `Redirect url was '${res._getRedirectUrl()}'`
@@ -742,10 +742,11 @@ describe('Auth @auth', () => {
         resolveAuthRedirectPath: () => getFrontendOrigin()
       })
 
-      SUT(null, undefined, {
-        failureType: 'InvalidGrantError',
-        message: 'Some kind of invalid grant'
+      const error = Object.assign(new Error('Some kind of invalid grant'), {
+        name: 'TokenError',
+        code: 'invalid_grant'
       })
+      SUT(error, undefined, undefined)
       expect(
         res._getRedirectUrl().includes('/error'),
         `Redirect url was '${res._getRedirectUrl()}'`
@@ -760,7 +761,6 @@ describe('Auth @auth', () => {
         'next request handler should not have been called'
       ).to.equal(0)
     })
-    //TODO remove this if we upgrade to openid-client >=6.0.0
     it('should handle case for OIDC with a user-derived error and no user', async () => {
       const req = httpMocks.createRequest()
       req.log = logger
@@ -781,7 +781,7 @@ describe('Auth @auth', () => {
         resolveAuthRedirectPath: () => getFrontendOrigin()
       })
 
-      SUT(new UserInputError('oidc version <6 is special'), undefined, undefined)
+      SUT(new UserInputError('The reason'), undefined, undefined)
       expect(
         res._getRedirectUrl().includes('/error'),
         `Redirect url was '${res._getRedirectUrl()}'`

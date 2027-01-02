@@ -9,6 +9,7 @@ export type ProvidedUser = {
   name?: string
   given_name?: string
   family_name?: string
+  bio?: string
 }
 
 /**
