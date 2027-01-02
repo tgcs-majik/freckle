@@ -29,7 +29,7 @@ class FakeStorage implements Storage {
   }
 
   getItem(key: string): string | null {
-    return this.#internalStorage.get(key) || null
+    return this.#internalStorage.get(key) ?? null
   }
 
   key(index: number): string | null {
