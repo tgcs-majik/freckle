@@ -50,6 +50,8 @@ jobs:
         run: yarn workspace @speckle/fileimport-service test
       - name: Test monitor-deployment
         run: yarn workspace @speckle/monitor-deployment test
+      - name: Test webhook-service
+        run: yarn workspace @speckle/webhook-service test
       - name: Test preview-service in the Chrome of the runner
         working-directory: packages/preview-service
         env:
@@ -68,7 +70,9 @@ jobs:
           yarn test:coverage
       - name: Check that tests run every changed line
         # The commit under test is the merge of the pull request into its base
-        run: node utils/diff-coverage.mjs HEAD^1 packages/server packages/shared packages/objectloader2
+        run: |
+          node utils/diff-coverage.mjs HEAD^1 packages/server packages/shared \
+            packages/objectloader2 packages/webhook-service
 
   ifc-importer:
     name: IFC importer

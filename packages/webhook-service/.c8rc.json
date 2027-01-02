@@ -1,0 +1,6 @@
+{
+  "reporter": ["lcov", "text-summary"],
+  "all": true,
+  "src": ["src"],
+  "include": ["src/**"]
+}
