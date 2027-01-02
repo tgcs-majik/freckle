@@ -118,8 +118,8 @@ const oidcStrategyBuilderFactory =
 
             // if the server is invite only and we have no invite id, throw.
             if (serverInfo.inviteOnly && !token) {
-              throw new EnvironmentResourceError(
-                'This server is invite only. Please provide an invite id.'
+              throw new UserInputError(
+                'This server is invite only. Please authenticate yourself through a valid invite link.'
               )
             }
 

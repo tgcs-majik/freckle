@@ -6,6 +6,7 @@ import { get, isArray, isObjectLike, isString } from 'lodash-es'
 import type { PassportAuthenticateHandlerBuilder } from '@/modules/auth/domain/operations'
 import { ExpectedAuthFailure } from '@/modules/auth/domain/const'
 import type { ResolveAuthRedirectPath } from '@/modules/serverinvites/services/operations'
+import type { BaseError } from '@/modules/shared/errors'
 
 const resolveInfoMessage = (
   info?: Optional<string | Record<string, unknown> | Array<string | undefined>>
@@ -57,8 +58,10 @@ const resolveEmail = (
   return ''
 }
 
-const defaultErrorPath = (message: string) => `/error?message=${message}`
-const unverifiedEmailPath = (email: string) => `/error-email-verify?email=${email}`
+const defaultErrorPath = (message: string) =>
+  `/error?message=${encodeURIComponent(message)}`
+const unverifiedEmailPath = (email: string) =>
+  `/error-email-verify?email=${encodeURIComponent(email)}`
 
 const buildRedirectUrl = (params: {
   resolveAuthRedirectPath: ResolveAuthRedirectPath
@@ -99,6 +102,10 @@ export const passportAuthenticationCallbackFactory =
           // so we need to extract it and set it as the info
           // and set the error to null
           failureType = e.constructor.name
+          info = {
+            message: ensureError(e).message,
+            email: (e as BaseError<{ email?: string }>).info().email
+          }
           e = null
           break
         default:
