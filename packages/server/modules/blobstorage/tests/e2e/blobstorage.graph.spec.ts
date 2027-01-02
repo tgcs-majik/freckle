@@ -9,6 +9,7 @@ import { createAuthedTestContext, executeOperation } from '@/test/graphqlHelper'
 import type { BasicTestUser } from '@/test/authHelper'
 import { createTestUser } from '@/test/authHelper'
 import { createTestStream } from '@/test/speckle-helpers/streamHelper'
+import { getFileSizeLimit } from '@/modules/blobstorage/services/management'
 import { buildBasicTestProject } from '@/modules/core/tests/helpers/creation'
 
 describe('Blobs graphql @blobstorage', () => {
@@ -56,6 +57,48 @@ describe('Blobs graphql @blobstorage', () => {
     expect(blobMetadata.id).to.equal(blob.id)
     expect(blobMetadata.fileSize).to.equal(blob.fileSize)
     expect(blobMetadata.fileHash).to.equal(blob.fileHash)
+  })
+
+  it('a blob that is not in the project is not found', async () => {
+    const query = gql`
+      query ($projectId: String!, $blobId: String!) {
+        project(id: $projectId) {
+          blob(id: $blobId) {
+            id
+          }
+        }
+      }
+    `
+    const project = await createTestStream(buildBasicTestProject(), user)
+    const another = await createTestStream(buildBasicTestProject(), user)
+    const [blob] = await createBlobs({ streamId: another.id, number: 1 })
+    const read = async (blobId: string) =>
+      await executeOperation(graphqlServer, query, { projectId: project.id, blobId })
+
+    for (const blobId of ['unknown', blob.id]) {
+      const { data, errors } = await read(blobId)
+      expect(errors).to.be.undefined
+      expect(data!.project.blob).to.be.null
+    }
+  })
+
+  it('tells how large a blob may be', async () => {
+    const query = gql`
+      query {
+        serverInfo {
+          blobSizeLimitBytes
+          configuration {
+            blobSizeLimitBytes
+          }
+        }
+      }
+    `
+    const { data } = await executeOperation(graphqlServer, query)
+    const blobSizeLimitBytes = getFileSizeLimit()
+    expect(data!.serverInfo).to.deep.equal({
+      blobSizeLimitBytes,
+      configuration: { blobSizeLimitBytes }
+    })
   })
 
   it('Blob metadata collection returns proper summary values', async () => {

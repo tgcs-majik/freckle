@@ -331,6 +331,61 @@ describe('Blobs integration @blobstorage', () => {
     expect(metadataResult.body.blobs[0].id).to.equal(uploadResult.blobId)
   })
 
+  it('finds blobs by a part of their file name, ignoring a second name', async () => {
+    const streamId = await createStreamForTest(user)
+    await request(app)
+      .post(`/api/stream/${streamId}/blob`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('blob1', Buffer.from('a'), 'house.ifc')
+      .attach('blob2', Buffer.from('b'), 'garden.ifc')
+
+    for (const query of ['fileName=house', 'fileName=house&fileName=garden']) {
+      const { body } = await request(app)
+        .get(`/api/stream/${streamId}/blobs?${query}`)
+        .set('Authorization', `Bearer ${token}`)
+      expect(body.blobs.map((b: BlobStorageItem) => b.fileName)).to.deep.equal([
+        'house.ifc'
+      ])
+    }
+  })
+
+  it('tells which blobs a project does not have', async () => {
+    const streamId = await createStreamForTest(user)
+    const diff = async (ids: object) =>
+      await request(app)
+        .post(`/api/stream/${streamId}/blob/diff`)
+        .set('Authorization', `Bearer ${token}`)
+        .send(ids)
+    const { body } = await request(app)
+      .post(`/api/stream/${streamId}/blob`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('blob1', Buffer.from('a'), 'house.ifc')
+    const { blobId } = body.uploadResults[0]
+
+    const answer = await diff([blobId, 'unknown'])
+    expect(answer.status).to.equal(200)
+    expect(answer.body).to.deep.equal(['unknown'])
+    expect((await diff({ blobId })).status).to.equal(400)
+  })
+
+  it('cannot delete all blobs at once', async () => {
+    const streamId = await createStreamForTest(user)
+    const { body } = await request(app)
+      .post(`/api/stream/${streamId}/blob`)
+      .set('Authorization', `Bearer ${token}`)
+      .attach('blob1', Buffer.from('a'), 'house.ifc')
+
+    const { status } = await request(app)
+      .delete(`/api/stream/${streamId}/blobs`)
+      .set('Authorization', `Bearer ${token}`)
+    expect(status).to.equal(501)
+
+    const blob = await request(app)
+      .get(`/api/stream/${streamId}/blob/${body.uploadResults[0].blobId}`)
+      .set('Authorization', `Bearer ${token}`)
+    expect(blob.body.toString()).to.equal('a')
+  })
+
   it('Deletes blob and object metadata', async () => {
     const streamId = await createStreamForTest(user)
     const response = await request(app)
