@@ -33,10 +33,10 @@ uv run python -V # check installation
 uv run pre-commit run --all-files
 uv run ruff format
 
-# Tests, with the lines that they do not run
+# Tests, which fail if they leave out a line. They need the Postgres of docker-compose-deps.yml
 uv run coverage run -m pytest
 uv run coverage combine
-uv run coverage report -m
+uv run coverage report
 ```
 
 To run the service, copy the `.env.example` as `.env` and fill the environment variables. Then use `main.py` as the entrypoint.
