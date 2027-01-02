@@ -136,7 +136,7 @@ export const getBatchedStreamBranchesFactory =
       .branches(deps.db)
       .select<BranchRecord[]>('*')
       .where(Branches.col.streamId, streamId)
-      .orderBy(Branches.col.id)
+      .orderBy([Branches.col.createdAt, Branches.col.id])
 
     return executeBatchedSelect(baseQuery, options)
   }

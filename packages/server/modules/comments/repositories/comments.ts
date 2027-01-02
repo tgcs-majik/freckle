@@ -163,7 +163,7 @@ export const getBatchedStreamCommentsFactory =
       .comments(deps.db)
       .select<CommentRecord[]>('*')
       .where(Comments.col.streamId, streamId)
-      .orderBy(Comments.col.id)
+      .orderBy([Comments.col.createdAt, Comments.col.id])
 
     if (withoutParentCommentOnly) {
       baseQuery.andWhere(Comments.col.parentComment, null)

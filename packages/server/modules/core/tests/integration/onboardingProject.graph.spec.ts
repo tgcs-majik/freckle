@@ -70,6 +70,8 @@ describe('The first project of a user', () => {
     }
     const environmentBefore = pick(process.env, Object.keys(environment))
     let example: BasicTestStream
+    const repliesTo = (message: string) =>
+      ['first', 'second', 'third'].map((reply) => `${reply} about ${message}`)
 
     before(async () => {
       Object.assign(process.env, environment)
@@ -99,19 +101,19 @@ describe('The first project of a user', () => {
             modelId: model.id,
             versionId: version.id
           })
-          await apollo.execute(
-            CreateProjectCommentReplyDocument,
-            {
-              input: {
-                projectId: example.id,
-                threadId: thread.id,
-                content: {
-                  doc: RichTextEditor.convertBasicStringToDocument(`about ${message}`)
+          for (const text of repliesTo(message)) {
+            await apollo.execute(
+              CreateProjectCommentReplyDocument,
+              {
+                input: {
+                  projectId: example.id,
+                  threadId: thread.id,
+                  content: { doc: RichTextEditor.convertBasicStringToDocument(text) }
                 }
-              }
-            },
-            { authUserId: author.id, assertNoErrors: true }
-          )
+              },
+              { authUserId: author.id, assertNoErrors: true }
+            )
+          }
         }
       }
       await markOnboardingBaseStreamFactory({ db })(
@@ -169,17 +171,16 @@ describe('The first project of a user', () => {
       expect(copy.name).to.equal("Ada's First Project")
 
       const content = contentOf(copy)
-      const expected = contentOf(source)
-      expect(content.models).to.have.deep.members(expected.models)
-      expect(content.threads).to.have.deep.members(expected.threads)
+      expect(content).to.deep.equal(contentOf(source))
       expect(content.models).to.have.length(2)
       expect(content.threads).to.have.length(4)
       for (const { about, replies } of content.threads) {
         expect(about).to.have.length(1)
-        expect(replies).to.deep.equal([`about ${about[0][0]!.split(': ')[1]}`])
+        const message = about[0][0]!.split(': ')[1]
+        expect(replies).to.have.members(repliesTo(message))
       }
 
-      expect(idsOf(copy)).to.have.length(14)
+      expect(idsOf(copy)).to.have.length(22)
       expect(intersection(idsOf(copy), idsOf(source))).to.deep.equal([])
       for (const model of copy.models.items) {
         expect(model.author!.id).to.equal(newcomer.id)
