@@ -200,7 +200,7 @@ export const getBatchedBranchCommitsFactory =
         BranchCommits.col.commitId
       )
       .whereIn(BranchCommits.col.branchId, branchIds)
-      .orderBy(BranchCommits.col.branchId)
+      .orderBy([BranchCommits.col.branchId, BranchCommits.col.commitId])
 
     return executeBatchedSelect<
       BranchCommitRecord & { streamId: string },

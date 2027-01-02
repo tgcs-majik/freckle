@@ -64,12 +64,12 @@ export const createOnboardingStreamFactory =
     logger.info('Updating onboarding stream title')
     const user = await deps.getUser(targetUserId)
     const name = user!.name.split(' ')[0]
-    await deps.updateStream({
+    const updatedStream = await deps.updateStream({
       id: newStream.id,
       name: `${name}'s First Project`,
       description: `Welcome to Speckle! This is your sample project, designed by Beijia Gu - feel free to do whatever you want with it!`,
       updatedAt: new Date()
     })
     logger.info('Done updating onboarding stream title')
-    return newStream
+    return { ...newStream, ...updatedStream }
   }
