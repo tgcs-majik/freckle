@@ -132,6 +132,8 @@ export class SpeckleLoader extends Loader {
             })
           }
         )
+        // If a download fails, this loop ends with the reason, and nobody waits for the conversion
+        firstObjectPromise.catch(() => {})
         first = false
       }
       dataloading++
