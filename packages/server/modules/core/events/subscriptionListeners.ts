@@ -1,7 +1,7 @@
 import { ModelEvents } from '@/modules/core/domain/branches/events'
 import { VersionEvents } from '@/modules/core/domain/commits/events'
 import { ProjectEvents } from '@/modules/core/domain/projects/events'
-import type { GetStreamCollaborators } from '@/modules/core/domain/streams/operations'
+import { ProjectRecordVisibility } from '@/modules/core/helpers/types'
 import type { CommitUpdateInput } from '@/modules/core/graph/generated/graphql'
 import {
   ProjectModelsUpdatedMessageType,
@@ -244,27 +244,28 @@ const reportProjectUpdatedFactory =
   }
 
 const reportProjectDeletedFactory =
-  (deps: {
-    publish: PublishSubscription
-    getStreamCollaborators: GetStreamCollaborators
-  }) =>
+  (deps: { publish: PublishSubscription }) =>
   async (payload: EventPayload<typeof ProjectEvents.Deleted>) => {
-    const { projectId, project } = payload.payload
+    const { projectId, project, memberIds } = payload.payload
     const streamId = projectId
     const workspaceId = project.workspaceId
+    const formerReaders =
+      project.visibility === ProjectRecordVisibility.Public ? 'everyone' : memberIds
 
     // Notify any listeners on streamId/workspaceId
     await Promise.all([
       deps.publish(StreamPubsubEvents.StreamDeleted, {
         streamDeleted: { streamId },
-        streamId
+        streamId,
+        formerReaders
       }),
       deps.publish(ProjectSubscriptions.ProjectUpdated, {
         projectUpdated: {
           id: streamId,
           type: ProjectUpdatedMessageType.Deleted,
           project: null
-        }
+        },
+        formerReaders
       }),
       ...(workspaceId
         ? [
@@ -282,15 +283,14 @@ const reportProjectDeletedFactory =
     ])
 
     // Notify all stream users
-    const users = await deps.getStreamCollaborators(streamId)
-    const userBatches = chunk(users, 15)
+    const userBatches = chunk(memberIds, 15)
     for (const userBatch of userBatches) {
       await Promise.all(
         flatten(
-          userBatch.map((u) => [
+          userBatch.map((ownerId) => [
             deps.publish(StreamPubsubEvents.UserStreamRemoved, {
               userStreamRemoved: { id: streamId },
-              ownerId: u.id
+              ownerId
             }),
             deps.publish(UserSubscriptions.UserProjectsUpdated, {
               userProjectsUpdated: {
@@ -298,7 +298,7 @@ const reportProjectDeletedFactory =
                 type: UserProjectsUpdatedMessageType.Removed,
                 project: null
               },
-              ownerId: u.id
+              ownerId
             })
           ])
         )

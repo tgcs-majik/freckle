@@ -1,9 +1,14 @@
 import {
+  DeleteProjectDocument,
   GetOwnStreamsDocument,
   GetStreamBranchDocument,
   GetStreamCommitDocument,
   GetStreamCommitsDocument,
-  OnPreviewGeneratedDocument
+  OnPreviewGeneratedDocument,
+  OnProjectUpdatedDocument,
+  OnStreamDeletedDocument,
+  OnUserProjectsUpdatedDocument,
+  OnUserStreamRemovedDocument
 } from '@/modules/core/graph/generated/graphql'
 import { Roles } from '@/modules/core/helpers/mainConstants'
 import {
@@ -24,6 +29,7 @@ import { createTestBranch } from '@/test/speckle-helpers/branchHelper'
 import { createTestCommit } from '@/test/speckle-helpers/commitHelper'
 import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { addToStream, createTestStream } from '@/test/speckle-helpers/streamHelper'
+import { wait } from '@speckle/shared'
 import { expect } from 'chai'
 
 /** Older connectors use this part of the API: streams, branches and commits */
@@ -201,6 +207,46 @@ describe('Streams in the old API', () => {
 
     afterEach(() => {
       server.quit()
+    })
+
+    it('tell those who could read a project that it is deleted', async () => {
+      const open = await createTestStream(buildBasicTestProject(), owner)
+      const other = await createStream()
+      const clients = { reader: readerClient, stranger: strangerClient }
+      const messages: string[] = []
+      for (const [who, client] of Object.entries(clients)) {
+        const add = (what: string) => messages.push(`${who}: ${what}`)
+        for (const [name, { id }] of Object.entries({ closed: stream, open, other })) {
+          await client.subscribe(OnStreamDeletedDocument, { streamId: id }, (res) => {
+            add(`${name} stream ${res.data?.streamDeleted?.streamId === id}`)
+          })
+          await client.subscribe(OnProjectUpdatedDocument, { projectId: id }, (res) => {
+            add(`${name} project ${res.data?.projectUpdated.type}`)
+          })
+        }
+        await client.subscribe(OnUserStreamRemovedDocument, {}, (res) => {
+          add(`own stream ${res.data?.userStreamRemoved?.id === stream.id}`)
+        })
+        await client.subscribe(OnUserProjectsUpdatedDocument, {}, (res) => {
+          add(`own project ${res.data?.userProjectsUpdated.type}`)
+        })
+        await client.waitForReadiness()
+      }
+
+      for (const { id } of [stream, open])
+        await apollo.execute(DeleteProjectDocument, { id }, { assertNoErrors: true })
+      await wait(500)
+
+      expect(messages).to.have.members([
+        'reader: closed stream true',
+        'reader: closed project DELETED',
+        'reader: own stream true',
+        'reader: own project REMOVED',
+        'reader: open stream true',
+        'reader: open project DELETED',
+        'stranger: open stream true',
+        'stranger: open project DELETED'
+      ])
     })
 
     it('tell those who can read a stream of a new picture', async () => {

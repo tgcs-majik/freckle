@@ -36,6 +36,8 @@ export type ProjectEventsPayloads = {
     deleterId: string
     project: Project
     projectId: string
+    /** Those who were in the project, as it is gone when the event is sent */
+    memberIds: string[]
   }
   [ProjectEvents.Cloned]: {
     clonerId: string

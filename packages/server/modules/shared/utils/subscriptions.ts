@@ -165,6 +165,12 @@ export enum SavedViewSubscriptions {
 
 type NoVariables = Record<string, never>
 
+/** The users who could read a project that is deleted, as its rights can no longer be checked */
+type FormerReaders = 'everyone' | string[]
+
+export const isFormerReader = (readers: FormerReaders, userId?: string) =>
+  readers === 'everyone' || (!!userId && readers.includes(userId))
+
 // Add mappings between expected event constant, its payload and variables
 type SubscriptionTypeMap = {
   [UserSubscriptions.UserProjectsUpdated]: {
@@ -183,6 +189,8 @@ type SubscriptionTypeMap = {
         ProjectUpdatedMessage,
         { project: Nullable<ProjectGraphQLReturn> }
       >
+      /** Only when the project is deleted */
+      formerReaders?: FormerReaders
     }
     variables: SubscriptionProjectUpdatedArgs
   }
@@ -363,7 +371,11 @@ type SubscriptionTypeMap = {
     variables: SubscriptionStreamUpdatedArgs
   }
   [StreamSubscriptions.StreamDeleted]: {
-    payload: { streamDeleted: { streamId: string }; streamId: string }
+    payload: {
+      streamDeleted: { streamId: string }
+      streamId: string
+      formerReaders: FormerReaders
+    }
     variables: SubscriptionStreamDeletedArgs
   }
   [BranchSubscriptions.BranchCreated]: {

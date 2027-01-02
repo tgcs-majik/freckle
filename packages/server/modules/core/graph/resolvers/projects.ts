@@ -34,6 +34,7 @@ import {
 } from '@/modules/core/repositories/projects'
 import { getServerInfoFactory } from '@/modules/core/repositories/server'
 import {
+  getStreamCollaboratorsFactory,
   getStreamFactory,
   createStreamFactory,
   updateStreamFactory,
@@ -90,6 +91,7 @@ import type { EventBusEmit } from '@/modules/shared/services/eventBus'
 import { getEventBus } from '@/modules/shared/services/eventBus'
 import {
   filteredSubscribe,
+  isFormerReader,
   ProjectSubscriptions,
   UserSubscriptions
 } from '@/modules/shared/utils/subscriptions'
@@ -213,7 +215,8 @@ const deleteStreamAndNotify = async (
         }),
         emitEvent: emit,
         deleteAllResourceInvites: deleteAllResourceInvitesFactory({ db: mainDb }),
-        getStream: getStreamFactory({ db: mainDb })
+        getStream: getStreamFactory({ db: mainDb }),
+        getStreamCollaborators: getStreamCollaboratorsFactory({ db: mainDb })
       })
       return deleteStreamAndNotify(projectId, userId)
     },
@@ -683,6 +686,9 @@ const resolvers: Resolvers = {
             resourceType: TokenResourceIdentifierType.Project,
             resourceAccessRules: ctx.resourceAccessRules
           })
+
+          if (payload.formerReaders)
+            return isFormerReader(payload.formerReaders, ctx.userId)
 
           const canRead = await ctx.authPolicies.project.canRead({
             projectId: payload.projectUpdated.id,

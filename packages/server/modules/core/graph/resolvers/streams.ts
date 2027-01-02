@@ -1,5 +1,6 @@
 import {
   filteredSubscribe,
+  isFormerReader,
   StreamSubscriptions
 } from '@/modules/shared/utils/subscriptions'
 import { authorizeResolver, validateScopes } from '@/modules/shared'
@@ -11,6 +12,7 @@ import {
 import { removePrivateFields } from '@/modules/core/helpers/userHelper'
 import { get } from 'lodash-es'
 import {
+  getStreamCollaboratorsFactory,
   getStreamFactory,
   createStreamFactory,
   updateStreamFactory,
@@ -180,7 +182,8 @@ const deleteStreamAndNotify = async (
         }),
         emitEvent: emit,
         deleteAllResourceInvites: deleteAllResourceInvitesFactory({ db: mainDb }),
-        getStream: getStreamFactory({ db: mainDb })
+        getStream: getStreamFactory({ db: mainDb }),
+        getStreamCollaborators: getStreamCollaboratorsFactory({ db: mainDb })
       })
       return deleteStreamAndNotify(projectId, userId)
     },
@@ -832,20 +835,14 @@ export default {
     streamDeleted: {
       subscribe: filteredSubscribe(
         StreamSubscriptions.StreamDeleted,
-        async (payload, variables, context) => {
-          throwIfResourceAccessNotAllowed({
+        (payload, variables, context) =>
+          payload.streamId === variables.streamId &&
+          isResourceAllowed({
             resourceId: payload.streamId,
             resourceType: TokenResourceIdentifierType.Project,
             resourceAccessRules: context.resourceAccessRules
-          })
-          const canRead = await context.authPolicies.project.canRead({
-            userId: context.userId!,
-            projectId: payload.streamId
-          })
-          throwIfAuthNotOk(canRead)
-
-          return payload.streamId === variables.streamId
-        }
+          }) &&
+          isFormerReader(payload.formerReaders, context.userId)
       )
     }
   },

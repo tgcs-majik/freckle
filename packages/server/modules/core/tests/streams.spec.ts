@@ -13,6 +13,7 @@ import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { createTestStream } from '@/test/speckle-helpers/streamHelper'
 import type { StreamWithOptionalRole } from '@/modules/core/repositories/streams'
 import {
+  getStreamCollaboratorsFactory,
   getStreamFactory,
   getStreamRolesFactory,
   getStreamsCollaboratorsFactory,
@@ -123,7 +124,8 @@ const deleteStream = async (projectId: string, userId: string) =>
         }),
         emitEvent: emit,
         deleteAllResourceInvites: deleteAllResourceInvitesFactory({ db: mainDb }),
-        getStream: getStreamFactory({ db: mainDb })
+        getStream: getStreamFactory({ db: mainDb }),
+        getStreamCollaborators: getStreamCollaboratorsFactory({ db: mainDb })
       })
       return deleteStreamAndNotify(projectId, userId)
     },

@@ -1,5 +1,5 @@
 import type { MaybeNullOrUndefined } from '@speckle/shared'
-import { Roles, wait } from '@speckle/shared'
+import { Roles } from '@speckle/shared'
 import type {
   ProjectUpdateInput,
   ProjectUpdateRoleInput,
@@ -24,6 +24,7 @@ import type {
   CreateStream,
   DeleteStream,
   GetStream,
+  GetStreamCollaborators,
   IsStreamCollaborator,
   LegacyCreateStream,
   PermissionUpdateInput,
@@ -138,6 +139,7 @@ export const deleteStreamAndNotifyFactory =
     deleteProjectAndCommits: DeleteProjectAndCommits
     deleteAllResourceInvites: DeleteAllResourceInvites
     getStream: GetStream
+    getStreamCollaborators: GetStreamCollaborators
     emitEvent: EventBusEmit
   }): DeleteStream =>
   async (streamId: string, deleterId: string) => {
@@ -147,22 +149,8 @@ export const deleteStreamAndNotifyFactory =
         'Stream which we are attempting to delete cannot been found.'
       )
 
-    await deps.emitEvent({
-      eventName: ProjectEvents.Deleted,
-      payload: {
-        project: stream,
-        deleterId,
-        projectId: streamId
-      }
-    })
+    const members = await deps.getStreamCollaborators(streamId)
 
-    // TODO: this has been around since before my time, we should get rid of it...
-    // delay deletion by a bit so we can do auth checks
-    // (essentially: ensure authorizeResolver/authPolicies can retrieve the stream and
-    // validate a user's access in subscription field resolvers. we can do w/o it tho...)
-    await wait(250)
-
-    // Delete after event so we can do authz
     const deleteAllStreamInvites = deps.deleteAllResourceInvites
     await Promise.all([
       deleteAllStreamInvites({
@@ -171,6 +159,16 @@ export const deleteStreamAndNotifyFactory =
       }),
       deps.deleteProjectAndCommits({ projectId: streamId })
     ])
+
+    await deps.emitEvent({
+      eventName: ProjectEvents.Deleted,
+      payload: {
+        project: stream,
+        deleterId,
+        projectId: streamId,
+        memberIds: members.map(({ id }) => id)
+      }
+    })
     return true
   }
 
