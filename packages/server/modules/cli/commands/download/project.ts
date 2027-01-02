@@ -1,73 +1,8 @@
 import type { CommandModule } from 'yargs'
 import { cliLogger as logger } from '@/observability/logging'
-import { downloadProjectFactory } from '@/modules/cross-server-sync/services/project'
-import { downloadCommitFactory } from '@/modules/cross-server-sync/services/commit'
-import {
-  getStreamCollaboratorsFactory,
-  getStreamFactory
-} from '@/modules/core/repositories/streams'
-import {
-  createBranchFactory,
-  getBranchByIdFactory,
-  getBranchesByIdsFactory,
-  getBranchLatestCommitsFactory,
-  getStreamBranchByNameFactory,
-  getStreamBranchesByNameFactory,
-  markCommitBranchUpdatedFactory
-} from '@/modules/core/repositories/branches'
-import { createCommitByBranchIdFactory } from '@/modules/core/services/commit/management'
-import {
-  getObjectFactory,
-  getStreamObjectsFactory,
-  storeSingleObjectIfNotFoundFactory
-} from '@/modules/core/repositories/objects'
-import {
-  createCommentReplyAndNotifyFactory,
-  createCommentThreadAndNotifyFactory
-} from '@/modules/comments/services/management'
-import { createBranchAndNotifyFactory } from '@/modules/core/services/branch/management'
-import {
-  createCommitFactory,
-  getAllBranchCommitsFactory,
-  getCommitsAndTheirBranchIdsFactory,
-  getSpecificBranchCommitsFactory,
-  insertBranchCommitsFactory,
-  insertStreamCommitsFactory
-} from '@/modules/core/repositories/commits'
-import {
-  getViewerResourcesForCommentFactory,
-  getViewerResourcesForCommentsFactory,
-  getViewerResourcesFromLegacyIdentifiersFactory
-} from '@/modules/core/services/commit/viewerResources'
-import { db } from '@/db/knex'
-import {
-  getCommentFactory,
-  getCommentsResourcesFactory,
-  insertCommentLinksFactory,
-  insertCommentsFactory,
-  markCommentUpdatedFactory,
-  markCommentViewedFactory
-} from '@/modules/comments/repositories/comments'
-import { getBlobsFactory } from '@/modules/blobstorage/repositories'
-import { validateInputAttachmentsFactory } from '@/modules/comments/services/commentTextService'
-import { getUserFactory } from '@/modules/core/repositories/users'
-import { createObjectFactory } from '@/modules/core/services/objects/management'
+import { buildDownloadProject } from '@/modules/cross-server-sync/helpers/download'
 import { authorizeResolver } from '@/modules/shared'
 import { Roles } from '@speckle/shared'
-import { createNewProjectFactory } from '@/modules/core/services/projects'
-import {
-  storeProjectFactory,
-  storeProjectRoleFactory
-} from '@/modules/core/repositories/projects'
-import { getEventBus } from '@/modules/shared/services/eventBus'
-import {
-  getViewerResourceGroupsFactory,
-  getViewerResourceItemsUngroupedFactory
-} from '@/modules/viewer/services/viewerResources'
-import {
-  getModelHomeSavedViewFactory,
-  getSavedViewFactory
-} from '@/modules/viewer/repositories/savedViews'
 
 const command: CommandModule<
   unknown,
@@ -106,8 +41,6 @@ const command: CommandModule<
     }
   },
   handler: async (argv) => {
-    const projectDb = db
-
     if (argv.workspaceId) {
       await authorizeResolver(
         argv.authorId,
@@ -117,111 +50,7 @@ const command: CommandModule<
       )
     }
 
-    const getStream = getStreamFactory({ db: projectDb })
-    const getObject = getObjectFactory({ db: projectDb })
-
-    const getStreamObjects = getStreamObjectsFactory({ db: projectDb })
-    const markCommentViewed = markCommentViewedFactory({ db: projectDb })
-    const validateInputAttachments = validateInputAttachmentsFactory({
-      getBlobs: getBlobsFactory({ db: projectDb })
-    })
-    const insertComments = insertCommentsFactory({ db: projectDb })
-    const insertCommentLinks = insertCommentLinksFactory({ db: projectDb })
-    const getViewerResourceItemsUngrouped = getViewerResourceItemsUngroupedFactory({
-      getViewerResourceGroups: getViewerResourceGroupsFactory({
-        getStreamObjects,
-        getBranchLatestCommits: getBranchLatestCommitsFactory({ db: projectDb }),
-        getStreamBranchesByName: getStreamBranchesByNameFactory({ db: projectDb }),
-        getSpecificBranchCommits: getSpecificBranchCommitsFactory({ db: projectDb }),
-        getAllBranchCommits: getAllBranchCommitsFactory({ db: projectDb }),
-        getBranchesByIds: getBranchesByIdsFactory({ db: projectDb }),
-        getSavedView: getSavedViewFactory({ db: projectDb }),
-        getModelHomeSavedView: getModelHomeSavedViewFactory({ db: projectDb })
-      })
-    })
-    const getViewerResourcesFromLegacyIdentifiers =
-      getViewerResourcesFromLegacyIdentifiersFactory({
-        getViewerResourcesForComments: getViewerResourcesForCommentsFactory({
-          getCommentsResources: getCommentsResourcesFactory({ db: projectDb }),
-          getViewerResourcesFromLegacyIdentifiers: (...args) =>
-            getViewerResourcesFromLegacyIdentifiers(...args) // recursive dep
-        }),
-        getCommitsAndTheirBranchIds: getCommitsAndTheirBranchIdsFactory({
-          db: projectDb
-        }),
-        getStreamObjects
-      })
-    const createCommentThreadAndNotify = createCommentThreadAndNotifyFactory({
-      getViewerResourceItemsUngrouped,
-      validateInputAttachments,
-      insertComments,
-      insertCommentLinks,
-      markCommentViewed,
-      emitEvent: getEventBus().emit
-    })
-    const createCommentReplyAndNotify = createCommentReplyAndNotifyFactory({
-      getComment: getCommentFactory({ db: projectDb }),
-      validateInputAttachments,
-      insertComments,
-      insertCommentLinks,
-      markCommentUpdated: markCommentUpdatedFactory({ db: projectDb }),
-      emitEvent: getEventBus().emit,
-      getViewerResourcesForComment: getViewerResourcesForCommentFactory({
-        getCommentsResources: getCommentsResourcesFactory({ db: projectDb }),
-        getViewerResourcesFromLegacyIdentifiers
-      })
-    })
-
-    const createCommitByBranchId = createCommitByBranchIdFactory({
-      createCommit: createCommitFactory({ db: projectDb }),
-      getObject,
-      getBranchById: getBranchByIdFactory({ db: projectDb }),
-      insertStreamCommits: insertStreamCommitsFactory({ db: projectDb }),
-      insertBranchCommits: insertBranchCommitsFactory({ db: projectDb }),
-      markCommitBranchUpdated: markCommitBranchUpdatedFactory({ db: projectDb }),
-      emitEvent: getEventBus().emit
-    })
-
-    const getUser = getUserFactory({ db })
-
-    const createNewProject = createNewProjectFactory({
-      // TODO: this goes as event emmits outside  (default model)
-      // This does not support multiregion
-      storeProject: storeProjectFactory({ db: projectDb }),
-      // THIS MUST GO TO THE MAIN DB
-      storeProjectRole: storeProjectRoleFactory({ db }),
-      emitEvent: getEventBus().emit
-    })
-
-    const createObject = createObjectFactory({
-      storeSingleObjectIfNotFoundFactory: storeSingleObjectIfNotFoundFactory({
-        db: projectDb
-      })
-    })
-    const getStreamCollaborators = getStreamCollaboratorsFactory({ db })
-    const getStreamBranchByName = getStreamBranchByNameFactory({ db: projectDb })
-    const downloadProject = downloadProjectFactory({
-      downloadCommit: downloadCommitFactory({
-        getStream,
-        getStreamBranchByName,
-        getStreamCollaborators,
-        getUser,
-        createCommitByBranchId,
-        createObject,
-        getObject,
-        createCommentThreadAndNotify,
-        createCommentReplyAndNotify
-      }),
-      createNewProject,
-      getUser,
-      getStreamBranchByName,
-      createBranchAndNotify: createBranchAndNotifyFactory({
-        getStreamBranchByName,
-        createBranch: createBranchFactory({ db: projectDb }),
-        eventEmit: getEventBus().emit
-      })
-    })
-    await downloadProject(argv, { logger })
+    await buildDownloadProject()(argv, { logger })
   }
 }
 
