@@ -280,6 +280,16 @@ describe('Administering users', () => {
         }
       })
 
+      it('finds those that are archived only if asked to', async () => {
+        const query = people.archived.email
+        for (const emailOnly of [true, false]) {
+          const res = await search({ query, emailOnly })
+          expect(res.names, `${emailOnly}`).to.deep.equal([])
+          const all = await search({ query, emailOnly, archived: true })
+          expect(all.names).to.deep.equal(['archived'])
+        }
+      })
+
       it('comes in pages', async () => {
         const first = await search({ query: 'of the list', limit: 1 })
         expect(first.names).to.deep.equal(['grace'])

@@ -517,9 +517,8 @@ export const lookupUsersFactory =
     query.where((queryBuilder) => {
       queryBuilder.where({ [UserEmails.col.email]: searchQuery.toLowerCase() })
       if (!emailOnly) queryBuilder.orWhere(Users.col.name, 'ILIKE', `%${searchQuery}%`)
-      if (!archived)
-        queryBuilder.andWhere(ServerAcl.col.role, '!=', Roles.Server.ArchivedUser)
     })
+    if (!archived) query.andWhere(ServerAcl.col.role, '!=', Roles.Server.ArchivedUser)
 
     // limit to given project
     if (projectId) {
