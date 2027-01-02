@@ -50,13 +50,17 @@ describe('Answers of the REST API @api-rest', () => {
 
   const ask = async (
     path: string,
-    { body, as }: { body?: string | object; as?: BasicTestUser } = {}
+    {
+      body,
+      as,
+      type = 'application/json'
+    }: { body?: string | object; as?: BasicTestUser; type?: string } = {}
   ) => {
     const { port } = server.address() as AddressInfo
     return await fetch(`http://127.0.0.1:${port}${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: {
-        'Content-Type': 'application/json',
+        'Content-Type': type,
         ...(as
           ? { Authorization: `Bearer ${await createAuthTokenForUser(as.id)}` }
           : {})
@@ -149,6 +153,15 @@ describe('Answers of the REST API @api-rest', () => {
     it('say that the body is not JSON', async () => {
       const path = `/api/getobjects/${stream.id}`
       await expectError(await ask(path, { body: '{"objects": [' }), 400)
+    })
+
+    it('say that the address is not valid', async () => {
+      await expectError(await ask('/objects/%zz/id'), 400)
+    })
+
+    it('say that the form is not written in a known way', async () => {
+      const type = 'application/x-www-form-urlencoded; charset=unknown'
+      await expectError(await ask('/api/ping', { body: 'a=b', type }), 415)
     })
   })
 

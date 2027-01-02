@@ -4,7 +4,7 @@ import { getCause } from '@/modules/shared/helpers/errorHelper'
 import type { Optional } from '@speckle/shared'
 import { ensureError } from '@speckle/shared'
 import type { ErrorRequestHandler } from 'express'
-import { get, isNumber } from 'lodash-es'
+import { get, inRange, isNumber } from 'lodash-es'
 import VError from 'verror'
 import { logger as defaultLogger } from '@/observability/logging'
 
@@ -18,7 +18,10 @@ export const resolveStatusCode = (e: Error): number => {
     if (infoStatus) return infoStatus
   }
 
-  return 500
+  // Express and its parsers say with these what is wrong with the request
+  const isRequestError = e instanceof URIError || get(e, 'expose') === true
+  const status = Number(get(e, 'status'))
+  return isRequestError && inRange(status, 400, 500) ? status : 500
 }
 
 export const resolveErrorInfo = (e: Error): Record<string, unknown> => {
