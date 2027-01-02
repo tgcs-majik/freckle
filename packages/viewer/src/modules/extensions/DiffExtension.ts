@@ -360,8 +360,10 @@ export class DiffExtension extends Extension {
     return Promise.resolve(diffResult)
   }
 
-  public updateVisualDiff(time?: number, mode?: VisualDiffMode): void {
-    if ((mode !== undefined && mode !== this._diffMode) || !this._materialGroups) {
+  public updateVisualDiff(time = this._diffTime, mode?: VisualDiffMode): void {
+    const needsMaterials =
+      (mode !== undefined && mode !== this._diffMode) || !this._materialGroups
+    if (needsMaterials) {
       this.resetMaterialGroups()
       /** Catering to typescript */
       if (mode !== undefined) {
@@ -370,14 +372,14 @@ export class DiffExtension extends Extension {
       }
     }
 
-    let needsRenderReset = false
-    if (time !== undefined && time !== this._diffTime) {
-      /** We only want to do a reset at the edges of the time value
-       *  because that's where materials become to/from visible from/to visible
-       */
-      needsRenderReset =
-        (this._diffTime === 0) !== (time === 0) ||
-        (this._diffTime === 1) !== (time === 1)
+    /** We only want to do a reset for new materials, and at the edges of the time value
+     *  because that's where materials become to/from visible from/to visible
+     */
+    const needsRenderReset =
+      needsMaterials ||
+      (this._diffTime === 0) !== (time === 0) ||
+      (this._diffTime === 1) !== (time === 1)
+    if (needsMaterials || time !== this._diffTime) {
       this.setDiffTime(time)
       this._diffTime = time
     }
