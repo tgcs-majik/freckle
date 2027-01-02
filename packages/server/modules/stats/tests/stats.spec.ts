@@ -1,7 +1,6 @@
 /* istanbul ignore file */
 import { expect } from 'chai'
 import { beforeEachContext, initializeTestServer } from '@/test/hooks'
-import { createManyObjects } from '@/test/helpers'
 
 import {
   getTotalStreamCountFactory,
@@ -9,25 +8,6 @@ import {
 } from '@/modules/stats/repositories/index'
 import { Scopes } from '@speckle/shared'
 import { db } from '@/db/knex'
-import {
-  createCommitByBranchIdFactory,
-  createCommitByBranchNameFactory
-} from '@/modules/core/services/commit/management'
-import {
-  createCommitFactory,
-  insertBranchCommitsFactory,
-  insertStreamCommitsFactory
-} from '@/modules/core/repositories/commits'
-import {
-  getBranchByIdFactory,
-  getStreamBranchByNameFactory,
-  markCommitBranchUpdatedFactory
-} from '@/modules/core/repositories/branches'
-import {
-  getObjectFactory,
-  storeObjectsIfNotFoundFactory
-} from '@/modules/core/repositories/objects'
-import { getEventBus } from '@/modules/shared/services/eventBus'
 import { createPersonalAccessTokenFactory } from '@/modules/core/services/tokens'
 import {
   storeApiTokenFactory,
@@ -35,28 +15,11 @@ import {
   storeTokenResourceAccessDefinitionsFactory,
   storeTokenScopesFactory
 } from '@/modules/core/repositories/tokens'
-import { createObjectsFactory } from '@/modules/core/services/objects/management'
 import type { BasicTestUser } from '@/test/authHelper'
 import { createTestUser } from '@/test/authHelper'
 import { createTestStream } from '@/test/speckle-helpers/streamHelper'
+import { createTestCommit } from '@/test/speckle-helpers/commitHelper'
 import { buildBasicTestProject } from '@/modules/core/tests/helpers/creation'
-
-const getObject = getObjectFactory({ db })
-const createCommitByBranchId = createCommitByBranchIdFactory({
-  createCommit: createCommitFactory({ db }),
-  getObject,
-  getBranchById: getBranchByIdFactory({ db }),
-  insertStreamCommits: insertStreamCommitsFactory({ db }),
-  insertBranchCommits: insertBranchCommitsFactory({ db }),
-  markCommitBranchUpdated: markCommitBranchUpdatedFactory({ db }),
-  emitEvent: getEventBus().emit
-})
-
-const createCommitByBranchName = createCommitByBranchNameFactory({
-  createCommitByBranchId,
-  getStreamBranchByName: getStreamBranchByNameFactory({ db }),
-  getBranchById: getBranchByIdFactory({ db })
-})
 
 const createPersonalAccessToken = createPersonalAccessTokenFactory({
   storeApiToken: storeApiTokenFactory({ db }),
@@ -66,15 +29,11 @@ const createPersonalAccessToken = createPersonalAccessTokenFactory({
   }),
   storePersonalApiToken: storePersonalApiTokenFactory({ db })
 })
-const createObjects = createObjectsFactory({
-  storeObjectsIfNotFoundFactory: storeObjectsIfNotFoundFactory({ db })
-})
 
-const params = { numUsers: 25, numStreams: 30, numObjects: 100, numCommits: 100 }
+const params = { numUsers: 3, numStreams: 5 }
 
 describe('Server stats services @stats-services', function () {
-  before(async function () {
-    this.timeout(15000)
+  before(async () => {
     await beforeEachContext()
     await seedDb(params)
   })
@@ -111,8 +70,7 @@ describe('Server stats api @stats-api', function () {
     }
     `
 
-  before(async function () {
-    this.timeout(15000)
+  before(async () => {
     const ctx = await beforeEachContext()
     ;({ sendRequest } = await initializeTestServer(ctx))
 
@@ -149,7 +107,6 @@ describe('Server stats api @stats-api', function () {
       'test token user A',
       [Scopes.Streams.Read]
     )}`
-
     await seedDb(params)
   })
 
@@ -197,60 +154,19 @@ describe('Server stats api @stats-api', function () {
   })
 })
 
-async function seedDb({
-  numUsers = 10,
-  numStreams = 10,
-  numObjects = 10,
-  numCommits = 10
-} = {}) {
-  // create users
-  const users = []
+async function seedDb({ numUsers, numStreams }: typeof params) {
+  const users: BasicTestUser[] = []
   for (let i = 0; i < numUsers; i++) {
-    const user = await createTestUser({
-      name: `User ${i}`,
-      password: `SuperSecure${i}${i * 3.14}`,
-      email: `user${i}@speckle.systems`
-    })
-    users.push(user)
+    users.push(await createTestUser({ name: `User ${i}` }))
   }
 
-  // create streams
-  const streamPromises: Array<Promise<{ id: string; ownerId: string }>> = []
   for (let i = 0; i < numStreams; i++) {
-    const owner = users[i >= users.length ? users.length - 1 : i]
-    const promise = createTestStream(
-      buildBasicTestProject({
-        name: `Stream ${i}`
-      }),
-      owner
+    const owner = users[i % numUsers]
+    const stream = buildBasicTestProject({ name: `Stream ${i}` })
+    await createTestStream(stream, owner)
+    await createTestCommit(
+      { id: '', objectId: '', streamId: '', authorId: '', branchId: '' },
+      { owner, stream }
     )
-
-    streamPromises.push(promise)
   }
-
-  const streamData = await Promise.all(streamPromises)
-
-  // create a objects
-  const objs = await createObjects({
-    streamId: streamData[0].id,
-    objects: createManyObjects(numObjects - 1)
-  })
-
-  // create commits referencing those objects
-  const commitPromises = []
-  for (let i = 0; i < numCommits; i++) {
-    const promise = createCommitByBranchName({
-      streamId: streamData[0].id,
-      authorId: streamData[0].ownerId,
-      branchName: 'main',
-      sourceApplication: 'tests',
-      objectId: objs[i >= objs.length ? objs.length - 1 : i],
-      message: null,
-      totalChildrenCount: undefined,
-      parents: null
-    })
-    commitPromises.push(promise)
-  }
-
-  await Promise.all(commitPromises)
 }

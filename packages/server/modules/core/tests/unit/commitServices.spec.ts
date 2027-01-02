@@ -67,6 +67,31 @@ describe('Refused changes of commits @core', () => {
     expect(error.message).to.include('Failed to find branch with id gone')
   })
 
+  it('a commit is only made of an object that exists', async () => {
+    const error = await expectToThrow(() =>
+      createCommitByBranchIdFactory({
+        createCommit: never,
+        getObject: async () => undefined,
+        getBranchById: never,
+        insertStreamCommits: never,
+        insertBranchCommits: never,
+        markCommitBranchUpdated: never,
+        emitEvent: never
+      })({
+        streamId: 'project',
+        branchId: 'model',
+        objectId: 'gone',
+        authorId: 'author',
+        message: null,
+        sourceApplication: null,
+        parents: null
+      })
+    )
+
+    expect(error).to.be.instanceOf(CommitCreateError)
+    expect(error.message).to.include("Couldn't find commit object")
+  })
+
   describe('updating a commit', () => {
     const update = (
       found: {

@@ -34,6 +34,7 @@ describe('Shared helpers @shared', () => {
       ['drop a script', 'javascript:alert(1)//.png', null],
       ['drop what is no image', 'https://a.test/b.html', null],
       ['drop a page without a name', 'https://a.test/', null],
+      ['drop a name that ends with a dot', 'https://a.test/b.', null],
       ['drop broken data', `${data}"><script>`, null]
     ]
     for (const [what, image, expected] of cases) {
