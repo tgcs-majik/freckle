@@ -4,9 +4,11 @@ import type {
   ProjectModelsFilter
 } from '@/modules/core/graph/generated/graphql'
 import {
+  CreateNamedModelDocument,
   DeleteProjectModelDocument,
   DeleteProjectVersionsDocument,
   GetActiveUserVersionCountDocument,
+  GetModelByNameDocument,
   GetModelVersionDocument,
   GetModelVersionsDocument,
   GetProjectModelDocument,
@@ -18,10 +20,12 @@ import {
   UpdateProjectVersionDocument
 } from '@/modules/core/graph/generated/graphql'
 import { Roles } from '@/modules/core/helpers/mainConstants'
+import { insertBranchesFactory } from '@/modules/core/repositories/branches'
 import {
   buildBasicTestModel,
   buildBasicTestProject
 } from '@/modules/core/tests/helpers/creation'
+import { getProjectDbClient } from '@/modules/multiregion/utils/dbSelector'
 import { getServerOrigin } from '@/modules/shared/helpers/envHelper'
 import type { BasicTestUser } from '@/test/authHelper'
 import { buildBasicTestUser, createTestUsers } from '@/test/authHelper'
@@ -33,6 +37,7 @@ import { createTestCommit } from '@/test/speckle-helpers/commitHelper'
 import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { addToStream, createTestStream } from '@/test/speckle-helpers/streamHelper'
 import { expect } from 'chai'
+import cryptoRandomString from 'crypto-random-string'
 
 describe('Models and versions of a project', () => {
   const owner = buildBasicTestUser({ name: 'owner' })
@@ -412,6 +417,82 @@ describe('Models and versions of a project', () => {
 
     const as = (user: BasicTestUser) => ({ authUserId: user.id })
 
+    it('a model is created with a name that is free', async () => {
+      const create = async (name: string) =>
+        await apollo.execute(CreateNamedModelDocument, {
+          input: { projectId: project.id, name, description: 'text' }
+        })
+      const getId = async (name: string) =>
+        await apollo.execute(GetModelByNameDocument, { projectId: project.id, name })
+
+      const res = await create('New/Model')
+      expect(res).to.not.haveGraphQLErrors()
+      const { id, ...rest } = res.data!.modelMutations.create
+      expect(rest).to.deep.equal({ name: 'new/model', description: 'text' })
+
+      const found = await getId('new/model')
+      expect(found).to.not.haveGraphQLErrors()
+      expect(found.data!.project.modelByName.id).to.equal(id)
+      expect(await getId('other')).to.haveGraphQLErrors('Model not found')
+      expect(await create('new/MODEL')).to.haveGraphQLErrors(
+        'A branch with this name already exists'
+      )
+    })
+
+    it('a model is found by an old name that would not be allowed now', async () => {
+      const models = ['a/b', 'a\\b', 'A\\C'].map((name) => ({
+        id: cryptoRandomString({ length: 10 }),
+        streamId: project.id,
+        authorId: owner.id,
+        name,
+        description: null,
+        createdAt: new Date(),
+        updatedAt: new Date()
+      }))
+      await insertBranchesFactory({
+        db: await getProjectDbClient({ projectId: project.id })
+      })(models)
+      for (const { id, name } of models) {
+        const { data } = await apollo.execute(
+          GetModelByNameDocument,
+          { projectId: project.id, name },
+          { assertNoErrors: true }
+        )
+        expect(data!.project.modelByName.id).to.equal(id)
+      }
+    })
+
+    it('a model keeps its name and its project if another is not possible', async () => {
+      await createModel(project, 'taken')
+      const other = await createProject()
+      const update = async (input: {
+        name?: string
+        projectId?: string
+        id?: string
+      }) =>
+        await apollo.execute(UpdateProjectModelDocument, {
+          input: { projectId: project.id, id: model.id, ...input }
+        })
+      expect(await update({ name: 'Taken' })).to.haveGraphQLErrors(
+        'A branch with this name already exists'
+      )
+      expect(await update({})).to.haveGraphQLErrors(
+        'Please specify a property to update'
+      )
+      expect(await update({ name: 'new', id: 'unknown' })).to.haveGraphQLErrors(
+        'Branch not found'
+      )
+      expect(await update({ name: 'new', projectId: other.id })).to.haveGraphQLErrors(
+        'The branch ID and stream ID do not match'
+      )
+      const { data } = await apollo.execute(
+        GetProjectModelDocument,
+        { projectId: project.id, modelId: model.id },
+        { assertNoErrors: true }
+      )
+      expect(data!.project.model.name).to.equal('model')
+    })
+
     it('a model gets another name', async () => {
       const input = { projectId: project.id, id: model.id, name: 'Other/Name' }
       const res = await apollo.execute(UpdateProjectModelDocument, { input })
@@ -447,6 +528,43 @@ describe('Models and versions of a project', () => {
         { assertNoErrors: true }
       )
       expect(data!.project.versions.totalCount).to.equal(0)
+    })
+
+    it('a model is not deleted by another project, or by who did not make it', async () => {
+      const other = await createProject()
+      const remove = async (
+        input: { projectId?: string; id?: string },
+        user: BasicTestUser = owner
+      ) =>
+        await apollo.execute(
+          DeleteProjectModelDocument,
+          { input: { projectId: project.id, id: model.id, ...input } },
+          as(user)
+        )
+      expect(await remove({ id: 'unknown' })).to.haveGraphQLErrors('Model not found')
+      expect(await remove({ projectId: other.id })).to.haveGraphQLErrors(
+        'The branch ID and stream ID do not match'
+      )
+      expect(await remove({}, contributor)).to.haveGraphQLErrors(
+        'You do not have enough permissions'
+      )
+      const main = await apollo.execute(
+        GetModelByNameDocument,
+        { projectId: project.id, name: 'main' },
+        { assertNoErrors: true }
+      )
+      const { id } = main.data!.project.modelByName
+      expect(await remove({ id })).to.haveGraphQLErrors(
+        "The 'main' model cannot be deleted"
+      )
+      for (const modelId of [model.id, id]) {
+        expect(
+          await apollo.execute(GetProjectModelDocument, {
+            projectId: project.id,
+            modelId
+          })
+        ).to.not.haveGraphQLErrors()
+      }
     })
 
     describe('a version', () => {
