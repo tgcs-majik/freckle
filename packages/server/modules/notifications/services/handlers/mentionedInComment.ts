@@ -186,8 +186,8 @@ const mentionedInCommentHandlerFactory =
 
     const [targetUser, author, stream, threadComment, comment, serverInfo] =
       await Promise.all([
-        deps.getUser(targetUserId),
-        deps.getUser(authorId),
+        deps.getUser(targetUserId, { withRole: true }),
+        deps.getUser(authorId, { withRole: true }),
         deps.getStream({ streamId }),
         getComment({ id: threadId }),
         isCommentAndThreadTheSame ? null : getComment({ id: commentId }),
