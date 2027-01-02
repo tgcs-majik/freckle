@@ -1,19 +1,14 @@
-import type { CheckResponse, RedisCheck } from '@/healthchecks/types'
+import type { RedisCheck } from '@/healthchecks/types'
 import { isRedisReady } from '@speckle/shared/redis'
 
-export const isRedisAlive: RedisCheck = async (params): Promise<CheckResponse> => {
-  const { client } = params
-  await isRedisReady(client)
-
-  let result: CheckResponse = { isAlive: true }
+export const isRedisAlive: RedisCheck = async ({ client }) => {
   try {
-    const redisResponse = await client.ping()
-    if (redisResponse !== 'PONG') {
+    await isRedisReady(client)
+    if ((await client.ping()) !== 'PONG') {
       throw new Error('Redis did not respond correctly.')
     }
+    return { isAlive: true }
   } catch (err) {
-    result = { isAlive: false, err }
-  } finally {
-    return result
+    return { isAlive: false, err }
   }
 }
