@@ -380,3 +380,61 @@ describe('downloader', () => {
     }
   })
 })
+
+describe('downloader with a bad answer', () => {
+  const create = (answer: Response): ServerDownloader =>
+    new ServerDownloader({
+      serverUrl: 'http://speckle.test',
+      streamId: 'streamId',
+      objectId: 'objectId',
+      fetch: () => Promise.resolve(answer),
+      logger: (): void => {}
+    })
+  const batch = { batch: ['id1', 'id2'], url: 'http://speckle.test', headers: {} }
+
+  test.each([
+    [new Response(null), 'response has no body'],
+    [new Response('id1\t{"id":"id1","speckle_type":"a"}\n'), 'not downloaded: id2'],
+    [new Response('no tab\n'), 'Invalid line format in response: no tab'],
+    [new Response('id1\t{"id":\n'), 'Error parsing object id1: '],
+    [new Response('id1\t"text"\n'), 'id1 is not a base'],
+    [new Response('', { status: 401 }), 'You do not have access!'],
+    [new Response('', { status: 403 }), 'You do not have access!'],
+    [new Response('', { status: 500, statusText: 'Broken' }), '500 Broken']
+  ])('fails for %o', async (answer, message) => {
+    await expect(create(answer).downloadBatch(batch)).rejects.toThrow(message)
+  })
+
+  test('fails for a root that is not a base', async () => {
+    await expect(create(new Response('{}')).downloadSingle()).rejects.toThrow(
+      'objectId is not a base'
+    )
+  })
+})
+
+test('takes a new decoder before the 2 GB at which that of Safari breaks', () => {
+  const decoders = vi.fn()
+  vi.stubGlobal(
+    'TextDecoder',
+    class extends TextDecoder {
+      constructor(...options: ConstructorParameters<typeof TextDecoder>) {
+        super(...options)
+        decoders()
+      }
+    }
+  )
+  const downloader = new ServerDownloader({
+    serverUrl: 'http://speckle.test',
+    streamId: 'streamId',
+    objectId: 'objectId',
+    logger: (): void => {}
+  })
+  const big = new TextEncoder().encode('big')
+  Object.defineProperty(big, 'byteLength', { value: 1.5 * 1024 ** 3 })
+
+  expect(downloader.decodeChunk(big)).toBe('big')
+  expect(decoders).toHaveBeenCalledTimes(1)
+  expect(downloader.decodeChunk(big)).toBe('big')
+  expect(decoders).toHaveBeenCalledTimes(2)
+  vi.unstubAllGlobals()
+})

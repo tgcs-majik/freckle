@@ -155,6 +155,18 @@ describe('MemoryCache', () => {
     expect(cache.get('2')).toBeDefined()
   })
 
+  it('should stop cleaning when it is small enough, and start without references', () => {
+    const cache = new MemoryCache({ maxSizeInMb: 0.00015, ttlms: 100 }, logger) // 157 bytes
+    const unknown = { ...createItem('0', 0), size: undefined }
+    const items = [unknown, ...['1', '2', '3'].map((id) => createItem(id, 60))]
+    for (const item of items) cache.add(item, vi.fn(), 1)
+    cache.scanForReferences({ referencedId: '1' }, vi.fn())
+
+    cache.cleanCache(200)
+
+    expect(['0', '1', '2', '3'].filter((id) => cache.get(id))).toEqual(['1', '3'])
+  })
+
   it('compareMaybeBasesByReferences should sort correctly', () => {
     const cache = new MemoryCache(defaultOptions, logger)
     const requestItem = vi.fn()

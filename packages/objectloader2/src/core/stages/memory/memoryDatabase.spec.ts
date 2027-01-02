@@ -42,6 +42,10 @@ describe('MemoryDatabase', () => {
     expect(result).toEqual([item2])
   })
 
+  it('should refuse an item without content', () => {
+    expect(() => db.putAll([{ baseId: 'id1' }])).toThrow('must have a baseId and base')
+  })
+
   it('dispose should not throw', () => {
     db.dispose()
   })

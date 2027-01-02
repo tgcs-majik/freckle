@@ -268,3 +268,19 @@ describe('BatchingQueue', () => {
     expect(queue.isDisposed()).toBe(true)
   })
 })
+
+test.each([
+  ['a browser', { window: globalThis }],
+  ['a worker', { window: undefined, global: undefined }]
+])('works in %s', async (_, globals) => {
+  for (const [name, value] of Object.entries(globals)) vi.stubGlobal(name, value)
+  const processFunction = vi.fn().mockResolvedValue(undefined)
+  const queue = new BatchingQueue({ batchSize: 2, maxWaitTime: 1, processFunction })
+
+  queue.add('1', 'one')
+  queue.add('2', 'two')
+  queue.add('3', 'three')
+  await vi.waitFor(() => expect(processFunction).toHaveBeenCalledWith(['three']))
+  await queue.disposeAsync()
+  vi.unstubAllGlobals()
+})

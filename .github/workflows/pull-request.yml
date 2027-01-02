@@ -66,9 +66,9 @@ jobs:
           cp .env.example .env
           cp .env.test-example .env.test
           yarn test:coverage
-      - name: Check that tests run every changed line of server and shared
+      - name: Check that tests run every changed line
         # The commit under test is the merge of the pull request into its base
-        run: node utils/diff-coverage.mjs HEAD^1 packages/server packages/shared
+        run: node utils/diff-coverage.mjs HEAD^1 packages/server packages/shared packages/objectloader2
 
   ifc-importer:
     name: IFC importer

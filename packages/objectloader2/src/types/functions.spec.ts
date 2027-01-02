@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import {
+  indexOf,
   isBase,
   isReference,
   isScalar,
@@ -151,5 +152,11 @@ describe('getFeatureFlag', () => {
       mockWindow.location.search = '?debug=custom'
       expect(getFeatureFlag(ObjectLoader2Flags.DEBUG, false)).toBe('custom')
     })
+  })
+})
+
+describe('indexOf', () => {
+  it('should find nothing at the start', () => {
+    expect(indexOf(new Uint8Array([1, 2]), new Uint8Array())).toBe(0)
   })
 })
