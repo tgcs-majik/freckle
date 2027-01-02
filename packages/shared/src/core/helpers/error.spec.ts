@@ -234,6 +234,11 @@ describe('ensureError', () => {
     expect(error.message).toBe('Import failed. Cause: {"code":1}')
   })
 
+  it('does without a text of the caller', () => {
+    expect(ensureError({ code: 1 }).message).toBe('Unexpected error. Cause: {"code":1}')
+    expect(ensureError(undefined).message).toBe('Unexpected error')
+  })
+
   it('has only the text if there is nothing to tell', () => {
     expect(ensureError(undefined, 'Import failed').message).toBe('Import failed')
     expect(ensureError(null, 'Import failed').message).toBe('Import failed')

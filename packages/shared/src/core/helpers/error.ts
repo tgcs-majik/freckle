@@ -8,7 +8,7 @@ class UnexpectedErrorStructureError extends Error {}
  */
 export function ensureError(
   e: unknown,
-  fallbackMessage?: string
+  fallbackMessage = 'Unexpected error'
 ): Error | UnexpectedErrorStructureError {
   if (e instanceof Error) return e
   let stringifiedError = ''
