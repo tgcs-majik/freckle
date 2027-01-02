@@ -247,3 +247,35 @@ describe('objectloader2', () => {
     expect(r).toMatchSnapshot()
   })
 })
+
+describe('objectloader2 with an unusual root', () => {
+  test('gives only the root when it has no children', async () => {
+    const root: Base = { id: 'root', speckle_type: 'Base' }
+    const loader = ObjectLoader2.createFromJSON(JSON.stringify([root]))
+
+    const objects = []
+    for await (const object of loader.getObjectIterator()) objects.push(object)
+
+    expect(objects).toEqual([root])
+    expect(await loader.getTotalObjectCount()).toBe(1)
+    await loader.disposeAsync()
+  })
+
+  test('gives nothing when the root has no content', async () => {
+    const downloader = new MemoryDownloader('root', new Map())
+    downloader.downloadSingle = (): Promise<Item> => Promise.resolve({ baseId: 'root' })
+    const loader = new ObjectLoader2({
+      rootId: 'root',
+      downloader,
+      database: new MemoryDatabase(),
+      deferments: new DefermentManager(() => {})
+    })
+
+    const objects = []
+    for await (const object of loader.getObjectIterator()) objects.push(object)
+
+    expect(objects).toEqual([])
+    expect(await loader.getTotalObjectCount()).toBe(1)
+    await loader.disposeAsync()
+  })
+})

@@ -66,6 +66,7 @@ describe('BatchingQueue disposal', () => {
 
     await queue.disposeAsync()
     queue.add('key1', 'item1')
+    queue.addAll(['key2'], ['item2'])
     expect(queue.count()).toBe(0)
     expect(processFunction).not.toHaveBeenCalled()
   })

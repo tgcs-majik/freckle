@@ -3,7 +3,7 @@ import type { AddressInfo } from 'node:net'
 import { text } from 'node:stream/consumers'
 import { afterAll, beforeAll, describe, expect, test } from 'vitest'
 import { IDBFactory, IDBKeyRange } from 'fake-indexeddb'
-import { ObjectLoader2Factory } from '../core/objectLoader2Factory.js'
+import { ObjectLoader2Factory } from '../index.js'
 import { Base } from '../types/types.js'
 
 describe('e2e', () => {
@@ -17,14 +17,21 @@ describe('e2e', () => {
   // answers over HTTP the way the Speckle server does
   const requests: string[] = []
   let server: Server
+  let slowId = ''
   beforeAll(async () => {
     server = createServer((req, res) => {
       requests.push(`${req.method} ${req.url}`)
       if (req.method === 'GET') return res.end(JSON.stringify(root))
-      void text(req).then((body) => {
+      void text(req).then(async (body) => {
         const { objectIds } = JSON.parse(body) as { objectIds: string[] }
-        for (const id of objectIds)
-          res.write(`${id}\t${JSON.stringify({ id, speckle_type: 'Base' })}\n`)
+        for (const id of objectIds) {
+          if (id === slowId) await new Promise((resolve) => setTimeout(resolve, 500))
+          const next = {
+            speckle_type: 'reference',
+            referencedId: id.replace(/0$/, '1')
+          }
+          res.write(`${id}\t${JSON.stringify({ id, speckle_type: 'Base', next })}\n`)
+        }
         res.end()
       })
     })
@@ -55,6 +62,24 @@ describe('e2e', () => {
         'POST /api/v2/projects/project/object-stream/'
       ])
     )
+    await loader.disposeAsync()
+  })
+
+  test('gives each object once when one refers to another that comes later', async () => {
+    // a slow answer, so that the loader looks for the reference before it is there
+    slowId = 'child1000'
+    const { port } = server.address() as AddressInfo
+    const loader = ObjectLoader2Factory.createFromUrl({
+      serverUrl: `http://127.0.0.1:${port}`,
+      streamId: 'project',
+      objectId: root.id,
+      options: { indexedDB: new IDBFactory(), keyRange: IDBKeyRange }
+    })
+
+    const ids: string[] = []
+    for await (const { id } of loader.getObjectIterator()) ids.push(id)
+
+    expect(ids.sort()).toEqual([root.id, ...childIds].sort())
     await loader.disposeAsync()
   })
 })

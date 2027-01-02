@@ -1,6 +1,10 @@
 /* eslint-disable camelcase */
-import { describe, it, expect, beforeEach } from 'vitest'
-import { ObjectLoader2Factory } from './objectLoader2Factory.js'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import {
+  ObjectLoader2Factory,
+  ObjectLoader2FactoryOptions
+} from './objectLoader2Factory.js'
+import { ObjectLoader2 } from './objectLoader2.js'
 import { Base } from '../types/types.js'
 
 describe('ObjectLoader2Factory', () => {
@@ -131,5 +135,61 @@ describe('ObjectLoader2Factory', () => {
         ObjectLoader2Factory.createFromJSON('invalid json')
       }).toThrow()
     })
+  })
+})
+
+describe('createFromUrl', () => {
+  const create = (options: ObjectLoader2FactoryOptions): ObjectLoader2 =>
+    ObjectLoader2Factory.createFromUrl({
+      serverUrl: 'http://speckle.test',
+      streamId: 'project',
+      objectId: 'root',
+      options: {
+        fetch: () => Promise.resolve(new Response('{"id":"root","speckle_type":"a"}')),
+        ...options
+      }
+    })
+  const openPage = (search: string): void => {
+    vi.stubGlobal('window', { document: {}, location: { search } })
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    vi.restoreAllMocks()
+  })
+
+  it('should keep objects in memory when the cache is off', async () => {
+    const log = vi.spyOn(console, 'log').mockReturnValue()
+    const loader = create({ useCache: false })
+
+    // there is no IndexedDB here, so that it would fail with the cache
+    expect((await loader.getRootObject())?.baseId).toBe('root')
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('Using MemoryDatabase'))
+    await loader.disposeAsync()
+  })
+
+  it('should let the address of the page turn the cache off', async () => {
+    vi.spyOn(console, 'log').mockReturnValue()
+    openPage('?useCache=false')
+    const loader = create({})
+
+    expect((await loader.getRootObject())?.baseId).toBe('root')
+    await loader.disposeAsync()
+  })
+
+  it('should say that it is in debug mode', async () => {
+    const log = vi.spyOn(console, 'log').mockReturnValue()
+    await create({ debug: true }).disposeAsync()
+    expect(log).toHaveBeenCalledWith(expect.stringContaining('DEBUG mode'))
+  })
+
+  it('should log to the console when the address of the page asks for it', () => {
+    const own = vi.fn()
+    expect(ObjectLoader2Factory.getLogger()).toBeUndefined()
+    expect(ObjectLoader2Factory.getLogger(own)).toBe(own)
+
+    openPage('?debug=true')
+    expect(ObjectLoader2Factory.getLogger()).toBe(ObjectLoader2Factory.logger)
+    expect(ObjectLoader2Factory.getLogger(own)).toBe(own)
   })
 })
