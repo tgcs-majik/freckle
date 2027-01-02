@@ -1,7 +1,8 @@
 import asyncio
-import base64
+import sys
 import tempfile
 import time
+from contextlib import suppress
 from math import floor
 from pathlib import Path
 
@@ -14,7 +15,13 @@ from specklepy.core.api.inputs.file_import_inputs import (
 from specklepy.logging import metrics
 
 from ifc_importer.client import setup_client
-from ifc_importer.domain import FileimportError, FileimportResult, JobStatus
+from ifc_importer.domain import (
+    FileimportError,
+    FileimportPayload,
+    FileimportResult,
+    FileimportSuccess,
+    JobStatus,
+)
 from ifc_importer.repository import (
     deduct_from_compute_budget,
     get_next_job,
@@ -23,6 +30,45 @@ from ifc_importer.repository import (
 )
 
 IDLE_TIMEOUT = 1
+
+
+async def convert(
+    payload: FileimportPayload, folder: str, job_timeout: float
+) -> FileimportSuccess:
+    """Converts the file of a job in a process of its own, and waits for the result."""
+    process = await asyncio.create_subprocess_exec(
+        sys.executable,
+        "job_processor.py",
+        folder,
+        stdin=asyncio.subprocess.PIPE,
+    )
+    try:
+        # the payload has the token of the user, and any program can see the arguments
+        _ = await asyncio.wait_for(
+            process.communicate(payload.model_dump_json().encode()),
+            timeout=job_timeout,
+        )
+    except TimeoutError as te:
+        with suppress(ProcessLookupError):  # it can end by itself at this moment
+            process.kill()
+        _ = await process.wait()
+        raise Exception(
+            f"Job was cancelled due to reaching the {job_timeout} second timeout"
+        ) from te
+    # this should never happen, as the job processor is handling errors
+    if process.returncode != 0:
+        raise Exception(f"Job failed with exit code {process.returncode}")
+
+    result_path = Path(folder, "result.json")
+    if not result_path.exists():
+        raise Exception("Job exited without a result")
+
+    outcome = FileimportResult.model_validate_json(result_path.read_text()).outcome
+    if isinstance(outcome, FileimportError):
+        error = Exception(outcome.reason)
+        error.add_note(outcome.stack_trace)
+        raise error
+    return outcome
 
 
 async def job_manager(logger: structlog.stdlib.BoundLogger):
@@ -77,57 +123,7 @@ async def job_manager(logger: structlog.stdlib.BoundLogger):
                     remaining_compute_budget_seconds=job.remaining_compute_budget_seconds,
                     job_timeout=job_timeout,
                 )
-                cmd = (
-                    f"python job_processor.py {temp_dir}"
-                    + f" {
-                        base64.b64encode(
-                            job.payload.model_dump_json().encode()
-                        ).decode()
-                    }"
-                )
-                # subprocess
-                process = await asyncio.create_subprocess_shell(
-                    cmd,
-                )
-                try:
-                    exit_code = await asyncio.wait_for(
-                        process.wait(), timeout=job_timeout
-                    )
-                except TimeoutError as te:
-                    process.kill()
-                    raise Exception(
-                        "Job was cancelled due to reaching the"
-                        + f" {job_timeout} second timeout"
-                    ) from te
-                # this should never happen, as the job processor is handling errors
-                # when the process is killed with a timeout we raise a TimeoutError
-                if exit_code != 0:
-                    raise Exception(f"Job failed with exit code {exit_code}")
-
-                result_path = Path(temp_dir, "result.json")
-                if not result_path.exists():
-                    # is this a special case?
-                    raise Exception("Job exited without a result")
-                # temp_dir.join("result.json")
-
-                outcome = FileimportResult.model_validate_json(
-                    result_path.read_text()
-                ).outcome
-
-                if isinstance(outcome, FileimportError):
-                    logger.error(
-                        "File import subprocess failed", exc_info=outcome.stack_trace
-                    )
-                    raise Exception(outcome.reason)
-
-                # except TimeoutError as te:
-                #     print(te)
-
-                # handler = job_handler(speckle_client, job.payload, logger)
-                # this will raise a TimeoutError if handler does not complete in time
-                # version, download_duration, parse_duration = await asyncio.wait_for(
-                #     handler, timeout=job_timeout
-                # )
+                outcome = await convert(job.payload, temp_dir, job_timeout)
                 version_id = outcome.version_id
 
                 duration = time.time() - start
@@ -204,9 +200,3 @@ async def job_manager(logger: structlog.stdlib.BoundLogger):
                         # which have reached these error conditions and moving
                         # them to a failed status.
                         await return_job_to_queued(connection, logger, job_id)
-                elif job_status == JobStatus.SUCCEEDED:
-                    # do nothing
-                    # we expect the job to already be marked as succeeded in the
-                    # database by the server (when the worker reported
-                    # the results back to the server)
-                    continue
