@@ -81,6 +81,17 @@ export default class SpeckleConverter {
   }
 
   /**
+   * Traverses a child that is awaited only after its siblings were started. It may
+   * fail before that, which must not count as an unhandled rejection: who awaits it
+   * still gets the error.
+   */
+  private traverseLater(...args: Parameters<SpeckleConverter['traverse']>) {
+    const traversal = this.traverse(...args)
+    traversal.catch(() => {})
+    return traversal
+  }
+
+  /**
    * If the object is convertible (there is a direct conversion routine), it will invoke the callback with the conversion result.
    * If the object is not convertible, it will recursively iterate through it (arrays & objects) and invoke the callback on any positive conversion result.
    * @param  {[type]}   obj      [description]
@@ -107,8 +118,9 @@ export default class SpeckleConverter {
           if (this.activePromises >= this.maxChildrenPromises) {
             await this.traverse(objectURL, element, callback, node)
           } else {
-            const childPromise = this.traverse(objectURL, element, callback, node)
-            childrenConversionPromisses.push(childPromise)
+            childrenConversionPromisses.push(
+              this.traverseLater(objectURL, element, callback, node)
+            )
           }
         }
         if (childrenConversionPromisses.length > 0) {
@@ -251,13 +263,14 @@ export default class SpeckleConverter {
             childNode
           )
         } else {
-          const childPromise = this.traverse(
-            objectURL,
-            target[prop] as SpeckleObject,
-            callback,
-            childNode
+          childrenConversionPromisses.push(
+            this.traverseLater(
+              objectURL,
+              target[prop] as SpeckleObject,
+              callback,
+              childNode
+            )
           )
-          childrenConversionPromisses.push(childPromise)
         }
       }
       if (childrenConversionPromisses.length > 0) {
