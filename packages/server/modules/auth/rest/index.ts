@@ -88,7 +88,8 @@ export default function (app: Express) {
 
       const ac = await createAuthorizationCode({ appId, userId, challenge })
 
-      const redirectUrl = `${app.redirectUrl}?access_code=${ac}`
+      const separator = app.redirectUrl.includes('?') ? '&' : '?'
+      const redirectUrl = `${app.redirectUrl}${separator}access_code=${ac}`
       return preventRedirect
         ? res.status(200).json({ redirectUrl })
         : res.redirect(redirectUrl)
