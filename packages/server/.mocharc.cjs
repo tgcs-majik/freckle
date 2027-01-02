@@ -12,7 +12,11 @@ const ignore = [
 
 /** @type {import("mocha").MochaOptions} */
 const config = {
-  spec: ['modules/**/*.spec.ts', 'observability/**/*.spec.ts'],
+  spec: [
+    'healthchecks/**/*.spec.ts',
+    'modules/**/*.spec.ts',
+    'observability/**/*.spec.ts'
+  ],
   require: ['test/unhandledRejections.ts', 'test/hooks.ts'],
   ...(ignore.length ? { ignore } : {}),
   slow: 0,

@@ -1,42 +1,22 @@
+import { isObjectLike, isString, mapValues } from 'lodash-es'
+
+const emailKeys = ['email', 'emailaddress', 'email_address', 'emails']
+
 /**
- * @returns {Record<string, unknown>}
+ * For logs: the same variables without email addresses, and with only the start of pictures
  */
 export const redactSensitiveVariables = (variables: unknown): unknown => {
-  if (!variables) {
-    return variables
+  if (isString(variables) && variables.startsWith('data:image/')) {
+    return `${variables.substring(0, 40)}...[truncated image data. Original length: ${
+      variables.length
+    }]`
   }
+  if (Array.isArray(variables)) return variables.map(redactSensitiveVariables)
+  if (!isObjectLike(variables)) return variables
 
-  if (Array.isArray(variables)) {
-    return variables.map((v) => redactSensitiveVariables(v))
-  }
-
-  if (typeof variables !== 'object') {
-    return variables
-  }
-
-  return Object.entries(variables).reduce((acc, [key, val]) => {
-    if (typeof val === 'object') {
-      acc[key] = redactSensitiveVariables(val)
-      return acc
-    }
-
-    if (
-      ['email', 'emailaddress', 'email_address', 'emails'].includes(
-        key.toLocaleLowerCase()
-      )
-    ) {
-      acc[key] = '[REDACTED]'
-      return acc
-    }
-
-    const value = acc[key]
-    if (value && typeof value === 'string' && value.startsWith('data:image/png;')) {
-      acc[key] = `${value.substring(0, 40)}...[truncated image data. Original length: ${
-        value.length
-      }]`
-    }
-
-    acc[key] = val
-    return acc
-  }, {} as Record<string, unknown>)
+  return mapValues(variables as Record<string, unknown>, (value, key) =>
+    value && emailKeys.includes(key.toLowerCase())
+      ? '[REDACTED]'
+      : redactSensitiveVariables(value)
+  )
 }

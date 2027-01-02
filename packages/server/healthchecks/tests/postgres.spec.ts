@@ -32,10 +32,6 @@ describe('Healthchecks @healthchecks', () => {
         const result = await areAllPostgresAlive()
         expect(Object.values(result).every((r) => r.isAlive)).to.be.true
       })
-      it.skip('should return false if any database is not alive', async () => {
-        //TODO implementation of this test requires a little refactoring of the code
-        //to allow for a database to be temporarily unavailable, probably via dependency injection of the clients
-      })
     })
   })
 })
