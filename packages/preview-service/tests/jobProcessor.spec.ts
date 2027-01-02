@@ -94,7 +94,10 @@ describe.sequential('jobProcessor', () => {
       jobId: 'project.object',
       status: 'error',
       reason: 'no such object',
-      result: { durationSeconds: expect.any(Number) as number }
+      result: {
+        durationSeconds: expect.any(Number) as number,
+        loadDurationSeconds: expect.any(Number) as number
+      }
     })
   })
 
@@ -106,7 +109,8 @@ describe.sequential('jobProcessor', () => {
       reason: 'no 3D',
       result: {
         durationSeconds: expect.any(Number) as number,
-        loadDurationSeconds: expect.any(Number) as number
+        loadDurationSeconds: expect.any(Number) as number,
+        renderDurationSeconds: expect.any(Number) as number
       }
     })
   })

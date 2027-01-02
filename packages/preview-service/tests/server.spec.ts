@@ -101,25 +101,53 @@ describe.sequential('The service', () => {
     })
   })
 
+  /** A browser that needs time to close, and then a next one that tells if the first was closed */
+  const mockSlowBrowser = (page: object) => {
+    let isClosed = false
+    const close = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      isClosed = true
+    }
+    vi.mocked(launchBrowser)
+      .mockClear()
+      .mockResolvedValueOnce({ newPage: async () => page, close } as unknown as Browser)
+      .mockImplementationOnce(() =>
+        Promise.reject(new Error(isClosed ? 'It was closed' : 'It was still open'))
+      )
+  }
+
+  const fakePage = {
+    on: () => {},
+    goto: async () => {},
+    setDefaultTimeout: () => {},
+    evaluate: async () => ({}),
+    close: async () => {}
+  }
+
   it('starts no job before the browser of a failed one is closed', async () => {
-    const brokenPage = {
-      on: () => {},
-      goto: async () => {},
-      setDefaultTimeout: () => {},
-      evaluate: async () => ({}),
+    mockSlowBrowser({
+      ...fakePage,
       close: () => Promise.reject(new Error('The page does not close'))
-    }
-    const slowBrowser = {
-      newPage: async () => brokenPage,
-      close: () => new Promise((resolve) => setTimeout(resolve, 500))
-    }
-    vi.mocked(launchBrowser).mockResolvedValueOnce(slowBrowser as unknown as Browser)
+    })
 
     const broken = await service.send('')
     const next = await service.send('')
 
     await expect(broken.finished()).rejects.toThrow('The page does not close')
-    expect(await service.resultOf(next)).toMatchObject({ status: 'success' })
+    await expect(next.finished()).rejects.toThrow('It was closed')
+  })
+
+  it('starts no job before the browser of an earlier one is closed, when the one between them had no time left', async () => {
+    mockSlowBrowser({ ...fakePage, evaluate: () => new Promise(() => {}) })
+
+    const slow = await service.send('', { timeout: 200 })
+    const between = await service.send('', { timeout: 200 })
+    const next = await service.send('')
+
+    await expect(slow.finished()).rejects.toThrow('timed out')
+    await expect(between.finished()).rejects.toThrow('timed out')
+    await expect(next.finished()).rejects.toThrow('It was closed')
+    expect(launchBrowser).toHaveBeenCalledTimes(2)
   })
 
   it('fails a job whose browser does not close', async () => {

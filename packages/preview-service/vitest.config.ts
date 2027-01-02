@@ -11,7 +11,13 @@ export default defineConfig({
       concurrent: true
     },
     fileParallelism: false, // the browsers of the tests share one profile
-    testTimeout: 2 * TIME_MS.minute
+    testTimeout: 2 * TIME_MS.minute,
+    coverage: {
+      enabled: true,
+      provider: 'v8',
+      reporter: ['lcov', 'text-summary'],
+      include: ['src/**/*.ts']
+    }
   },
   resolve: {
     alias: {

@@ -46,16 +46,17 @@ jobs:
         run: yarn workspace @speckle/objectsender test:ci
       - name: Test viewer
         run: yarn workspace @speckle/viewer test:run
+      - name: Start Postgres, Redis and Garage
+        run: yarn dev:docker:up --wait postgres redis garage
       - name: Test preview-service in the Chrome of the runner
         working-directory: packages/preview-service
         env:
           CHROMIUM_EXECUTABLE_PATH: /usr/bin/google-chrome-stable
           PREVIEWS_HEADED: 'false'
+        # The excluded test needs the internet and the built page of preview-frontend
         run: |
           cp .env.test-example .env.test
-          yarn test:ci tests/browser.spec.ts
-      - name: Start Postgres, Redis and Garage
-        run: yarn dev:docker:up --wait postgres redis garage
+          yarn test:ci --exclude tests/main.spec.ts
       - name: Test fileimport-service
         run: yarn workspace @speckle/fileimport-service test
       - name: Test monitor-deployment
@@ -72,7 +73,8 @@ jobs:
         # The commit under test is the merge of the pull request into its base
         run: |
           node utils/diff-coverage.mjs HEAD^1 packages/server packages/shared \
-            packages/monitor-deployment packages/objectloader2 packages/webhook-service
+            packages/monitor-deployment packages/objectloader2 packages/preview-service \
+            packages/webhook-service
 
   ifc-importer:
     name: IFC importer

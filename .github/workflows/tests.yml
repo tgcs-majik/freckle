@@ -317,7 +317,7 @@ jobs:
         ports:
           - 6379:6379
     env:
-      REDIS_URL: redis://redis:6379
+      REDIS_URL: redis://redis:6379/15
     steps:
       - uses: actions/checkout@v4.2.2
       - uses: useblacksmith/setup-node@v5
