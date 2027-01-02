@@ -164,12 +164,34 @@ test('a person uploads an IFC file and looks at it', async (t) => {
     assert.ok(await showsModel(await thumbnail.body()))
   })
 
+  let model
   await t.test('see it in the 3D viewer', { timeout: 60_000 }, async () => {
+    const downloaded = page.waitForResponse('**/single')
     await page.locator('a[href*="/models/"]').first().click()
     await page.locator('canvas').first().waitFor()
     // the middle of the page, where only the model is drawn
     const clip = { x: 400, y: 200, width: 900, height: 600 }
     while (!(await showsModel(await page.screenshot({ clip }))))
       await page.waitForTimeout(500)
+    model = await (await downloaded).json()
+  })
+
+  await t.test('be told that it cannot be loaded', { timeout: 60_000 }, async () => {
+    // another browser, which has not stored the model yet
+    const storageState = await page.context().storageState()
+    const context = await browser.newContext({ storageState })
+    t.after(() => context.close())
+    const other = await context.newPage()
+    await other.route('**/object-stream/', (route) => route.fulfill({ status: 401 }))
+
+    // and look at one of its parts too, which is loaded after the model
+    const [part] = Object.keys(model.__closure)
+    const partDownloaded = other.waitForResponse(`**/${part}/single`)
+    await other.goto(page.url().replace('/models/', `/models/${part},`))
+
+    await other.getByText("Can't load a model").waitFor()
+    assert.equal((await partDownloaded).status(), 200)
+    // nothing is still loading
+    await other.getByText(/^\d+%$/).waitFor({ state: 'hidden' })
   })
 })
