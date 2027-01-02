@@ -3,7 +3,9 @@ import type {
   ObjectPreviewInput,
   ObjectPreviewRequest
 } from '@/modules/previews/domain/operations'
+import { PreviewProjectOwnerNotFoundError } from '@/modules/previews/errors/errors'
 import { createObjectPreviewFactory } from '@/modules/previews/services/createObjectPreview'
+import { expectToThrow } from '@/test/assertionHelper'
 import { Roles } from '@speckle/shared'
 import { expect } from 'chai'
 import cryptoRandomString from 'crypto-random-string'
@@ -57,6 +59,22 @@ describe('object preview @previews', () => {
         jobId: `${streamId}.${objectId}`,
         token: appToken
       })
+    })
+    it('refuses a project without an owner', async () => {
+      const never = async () => {
+        throw new Error('This must not be used')
+      }
+      const createObjectPreview = createObjectPreviewFactory({
+        serverOrigin,
+        getStreamCollaborators: async () => [],
+        createAppToken: never,
+        storeObjectPreview: never,
+        requestObjectPreview: never
+      })
+      const error = await expectToThrow(() =>
+        createObjectPreview({ objectId: 'object', streamId: 'project', priority: 0 })
+      )
+      expect(error).to.be.instanceOf(PreviewProjectOwnerNotFoundError)
     })
     it('handles duplicate requests for an object preview', async () => {
       let userId: string | undefined = undefined
