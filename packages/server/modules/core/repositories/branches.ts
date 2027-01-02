@@ -564,7 +564,7 @@ const getModelTreeItemsBaseQueryFactory =
       : // only first branch part (top level item)
         `^${branchPartPattern}`
 
-    const branchPartMatcher = `(regexp_match("branches"."name", '${regExp}', 'i'))[1]`
+    const branchPartMatcher = `(regexp_match("branches"."name", ?, 'i'))[1]`
 
     const baseQuery = tables
       .branches(deps.db)
@@ -572,12 +572,12 @@ const getModelTreeItemsBaseQueryFactory =
         // for sorting by updatedAt (of any of the children)
         knex.raw('MAX(??) as "updatedAt"', [Branches.col.updatedAt]),
         // for allowing filtering by parent branch name
-        knex.raw(`${branchPartMatcher} as "branchPart"`),
+        knex.raw(`${branchPartMatcher} as "branchPart"`, [regExp]),
         // for checking for children + checking if returned row represents 'main' if filterOutEmptyMain
         knex.raw(`MAX(??) as "longestFullName"`, [Branches.col.name])
       ])
       .where(Branches.col.streamId, projectId)
-      .andWhere(knex.raw(`${branchPartMatcher} IS NOT NULL`))
+      .andWhere(knex.raw(`${branchPartMatcher} IS NOT NULL`, [regExp]))
       .groupBy('branchPart')
       .orderBy('updatedAt', 'desc')
 
