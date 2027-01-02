@@ -176,7 +176,8 @@ const githubStrategyBuilderFactory =
               // so `passportAuthenticationCallbackFactory` can handle redirects appropriately
               return done(null, false, {
                 message: e.message,
-                failureType: e.constructor.name as ExpectedAuthFailure
+                failureType: e.constructor.name as ExpectedAuthFailure,
+                email: (e as UnverifiedEmailSSOLoginError).info().email
               })
             default:
               return done(e, false, { message: e.message })
