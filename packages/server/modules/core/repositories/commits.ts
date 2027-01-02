@@ -628,7 +628,7 @@ const getCommitsByUserIdBaseFactory =
       .where('author', userId)
 
     if (publicOnly) query.andWhere('streams.visibility', ProjectRecordVisibility.Public)
-    if (streamIdWhitelist?.length) query.whereIn('streams.streamId', streamIdWhitelist)
+    if (streamIdWhitelist?.length) query.whereIn('streams.id', streamIdWhitelist)
 
     return query
   }
