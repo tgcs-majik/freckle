@@ -111,16 +111,13 @@ export const LoggingExpressMiddleware = HttpLogger({
     const requestStatus = 'failed'
     const requestPath = getRequestPath(req) || 'unknown'
     const country = req.headers['cf-ipcountry'] as Optional<string>
-    let e: Error | undefined = undefined
-    if (err) e = ensureError(err)
-    if (!err && req.context?.err) e = req.context.err
 
     return {
       ...val,
       requestStatus,
       requestPath,
       country,
-      err: e
+      err: ensureError(err)
     }
   },
 

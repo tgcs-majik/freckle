@@ -79,7 +79,11 @@ export const defaultErrorHandler: ErrorRequestHandler = (err, req, res, next) =>
     return next(err)
   }
 
-  res.status(resolveStatusCode(e)).json({
+  const status = resolveStatusCode(e)
+  // pino-http would make up an error for the log
+  if (status >= 500) res.err = e
+
+  res.status(status).json({
     error: resolveErrorInfo(e)
   })
 }

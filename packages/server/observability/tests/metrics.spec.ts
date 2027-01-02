@@ -12,6 +12,8 @@ describe('Observability', () => {
     describe('Register metrics', () => {
       let metricsPageBody = ''
       before(async () => {
+        // the number of errors is there from the first error on
+        await fetch(`${serverAddress}/objects/%`)
         const metricsResponse = await fetch(`${serverAddress}/metrics`, {
           method: 'GET'
         })
@@ -59,7 +61,7 @@ describe('Observability', () => {
         'process_cpu_system_seconds_total_high_frequency',
         'process_cpu_seconds_total_high_frequency',
         // previews module
-        'speckle_server_preview_jobs_queue_pending',
+        'speckle_server_preview_jobs_request_queue_pending',
         'speckle_server_preview_jobs_request_waiting_count',
         'speckle_server_preview_jobs_request_active_count',
         'speckle_server_preview_jobs_request_completed_count',
@@ -68,13 +70,8 @@ describe('Observability', () => {
       ]
 
       testCases.forEach((testCase) =>
-        it(`should register metric ${testCase}`, async () => {
-          const re = new RegExp(String.raw`(^${testCase}.*)\}\s([\d]+)$`, 'gm')
-          const match = [...metricsPageBody.matchAll(re)]
-          if (!match) {
-            expect(match).not.to.be.null
-            return '' //HACK force correct type below
-          }
+        it(`should register metric ${testCase}`, () => {
+          expect(metricsPageBody).to.match(new RegExp(`^# TYPE ${testCase} `, 'm'))
         })
       )
     })
