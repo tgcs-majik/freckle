@@ -224,7 +224,11 @@ describe('Webhooks @webhooks', () => {
       })
       const lastEvents = await getLastWebhookEventsFactory({ db })({ webhookId })
       expect(lastEvents).to.have.lengthOf(1)
-      expect(JSON.parse(lastEvents[0].payload).test).to.equal('payload123')
+      const payload = JSON.parse(lastEvents[0].payload)
+      expect(payload.test).to.equal('payload123')
+      expect(payload.webhook.id).to.equal(webhookId)
+      expect(payload.webhook.triggers).to.have.members(webhook.triggers)
+      expect(payload.webhook).to.not.have.property('secret')
     })
   })
 
@@ -323,7 +327,7 @@ describe('Webhooks @webhooks', () => {
 
     it('Should update a webhook', async () => {
       const res = await sendRequest(userTwo.token, {
-        query: `mutation { webhookUpdate(webhook: { id: "${webhookTwo.id}", streamId: "${streamTwo.id}", description: "updated webhook", enabled: false })
+        query: `mutation { webhookUpdate(webhook: { id: "${webhookTwo.id}", streamId: "${streamTwo.id}", description: "updated webhook", enabled: false, triggers: ["commit_delete"] })
     }`
       })
       const webhook = await getWebhook({ id: webhookTwo.id })
@@ -331,6 +335,7 @@ describe('Webhooks @webhooks', () => {
       expect(res.body.data.webhookUpdate).to.equal(webhook!.id)
       expect(webhook!.description).to.equal('updated webhook')
       expect(webhook!.enabled).to.equal(false)
+      expect(webhook!.triggers).to.deep.equal(['commit_delete'])
     })
 
     it('Should *not* update or delete a webhook if the stream id and webhook id do not match', async () => {
