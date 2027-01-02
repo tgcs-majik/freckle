@@ -13,6 +13,7 @@ import type {
 } from '@/modules/core/helpers/types'
 import type { BatchedSelectOptions } from '@/modules/shared/helpers/dbHelper'
 import {
+  compositeCursorTools,
   escapeLikePattern,
   executeBatchedSelect
 } from '@/modules/shared/helpers/dbHelper'
@@ -216,17 +217,18 @@ export const getStreamBranchCountFactory =
 export const getPaginatedStreamBranchesPageFactory =
   (deps: { db: Knex }): GetPaginatedStreamBranchesPage =>
   async ({ streamId, limit, cursor }) => {
-    limit = limit || 25
-    const query = tables.branches(deps.db).select('*').where({ streamId })
+    const { applyCursorSortAndFilter, resolveNewCursor } = compositeCursorTools({
+      schema: Branches,
+      cols: ['createdAt', 'id']
+    })
+    const query = tables
+      .branches(deps.db)
+      .select('*')
+      .where({ streamId })
+      .limit(limit || 25)
+    const items = await applyCursorSortAndFilter({ query, cursor, sort: 'asc' })
 
-    if (cursor) query.andWhere('createdAt', '>', cursor)
-    query.orderBy('createdAt').limit(limit)
-
-    const rows = await query
-    return {
-      items: rows,
-      cursor: rows.length > 0 ? rows[rows.length - 1].updatedAt.toISOString() : null
-    }
+    return { items, cursor: resolveNewCursor(items) }
   }
 
 export const getBranchCommitCountsFactory =

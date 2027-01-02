@@ -89,23 +89,15 @@ export const adminInviteListFactory =
 export const adminProjectListFactory =
   (deps: { getStreams: LegacyGetStreams }): AdminGetProjectList =>
   async (args) => {
-    const parsedCursor = args.cursor ? parseCursorToDate(args.cursor) : null
-    const { streams, totalCount, cursorDate } = await deps.getStreams({
+    const { streams, totalCount, cursor } = await deps.getStreams({
       ...args,
       visibility: args.visibility as Nullable<ProjectRecordVisibility>,
       searchQuery: args.query,
-      cursor: parsedCursor,
-      streamIdWhitelist: args.streamIdWhitelist,
       workspaceIdWhitelist: null,
       offset: null,
       publicOnly: null
     })
-    const cursor = cursorDate ? convertDateToCursor(cursorDate) : null
-    return {
-      cursor,
-      items: streams,
-      totalCount
-    }
+    return { cursor, items: streams, totalCount }
   }
 
 export const adminUpdateEmailVerificationFactory =

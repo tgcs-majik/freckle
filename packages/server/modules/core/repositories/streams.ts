@@ -44,7 +44,9 @@ import {
   SortDirection
 } from '@/modules/core/graph/generated/graphql'
 import type { Nullable, Optional } from '@/modules/shared/helpers/typeHelper'
+import { UserInputError } from '@/modules/core/errors/userinput'
 import {
+  compositeCursorTools,
   decodeCompositeCursor,
   decodeCursor,
   encodeCompositeCursor,
@@ -1302,33 +1304,27 @@ export const legacyGetStreamsFactory =
       query.groupBy(Streams.col.id)
     }
 
+    const [column, order] = (orderBy || 'updatedAt,desc').split(',')
+    if (!['name', 'createdAt', 'updatedAt'].includes(column))
+      throw new UserInputError(`Projects cannot be ordered by ${column}`)
+
     const countQ = deps.db.from(query.clone().as('t1')).count()
     const [res] = await countQ
-    const count = parseInt(res.count + '')
+    const totalCount = parseInt(res.count + '')
 
-    if (!count) return { streams: [], totalCount: 0, cursorDate: null }
-
-    orderBy = orderBy || 'updatedAt,desc'
-
-    const [columnName, order] = orderBy.split(',')
-
-    if (cursor) query.where(columnName, order === 'desc' ? '<' : '>', cursor)
-
-    query.orderBy(`${columnName}`, order).limit(limit)
+    const { applyCursorSortAndFilter, resolveNewCursor } = compositeCursorTools({
+      schema: Streams,
+      cols: [column as 'updatedAt', 'id'] // or any other column
+    })
+    const sort = order?.toLowerCase() === 'desc' ? 'desc' : 'asc'
+    applyCursorSortAndFilter({ query, cursor, sort })
+    query.limit(limit)
     if (offset) {
       query.offset(offset)
     }
 
-    const rows = await query
-
-    const cursorDate = rows.length
-      ? rows.slice(-1)[0][columnName as keyof StreamRecord]
-      : null
-    return {
-      streams: rows,
-      totalCount: count,
-      cursorDate: cursorDate as Nullable<Date>
-    }
+    const streams = await query
+    return { streams, totalCount, cursor: resolveNewCursor(streams) }
   }
 
 export const getUserDeletableStreamsFactory =
