@@ -22,7 +22,7 @@ export const init: MetricInitializer = (config: MetricConfig) => {
           if (commitsEstimate.rows.length) {
             commits.set(
               { ...labels, region: regionKey },
-              Math.max(commitsEstimate.rows[0]?.estimate)
+              Math.max(commitsEstimate.rows[0]?.estimate, 0)
             )
           }
         } catch (err) {

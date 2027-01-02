@@ -1,7 +1,8 @@
 import { ErrorRequestHandler } from 'express'
 import { isNaN, isObject, isString } from 'lodash-es'
 
-export const errorHandler: ErrorRequestHandler = (err, req, res) => {
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- Express knows an error handler by its four parameters
+export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (
     isObject(err) &&
     'status' in err &&

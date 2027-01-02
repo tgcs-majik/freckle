@@ -46,12 +46,6 @@ jobs:
         run: yarn workspace @speckle/objectsender test:ci
       - name: Test viewer
         run: yarn workspace @speckle/viewer test:run
-      - name: Test fileimport-service
-        run: yarn workspace @speckle/fileimport-service test
-      - name: Test monitor-deployment
-        run: yarn workspace @speckle/monitor-deployment test
-      - name: Test webhook-service
-        run: yarn workspace @speckle/webhook-service test
       - name: Test preview-service in the Chrome of the runner
         working-directory: packages/preview-service
         env:
@@ -62,6 +56,12 @@ jobs:
           yarn test:ci tests/browser.spec.ts
       - name: Start Postgres, Redis and Garage
         run: yarn dev:docker:up --wait postgres redis garage
+      - name: Test fileimport-service
+        run: yarn workspace @speckle/fileimport-service test
+      - name: Test monitor-deployment
+        run: yarn workspace @speckle/monitor-deployment test
+      - name: Test webhook-service
+        run: yarn workspace @speckle/webhook-service test
       - name: Test server
         working-directory: packages/server
         run: |
