@@ -24,6 +24,11 @@ export const getProjectCommentThreadsQuery = gql`
         cursor
         items {
           id
+          viewedAt
+          resources {
+            resourceId
+            resourceType
+          }
         }
       }
     }
