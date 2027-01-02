@@ -2,7 +2,12 @@ import type { Optional } from '@speckle/shared'
 import { knex, Objects } from '@/modules/core/dbSchema'
 import type { ObjectRecord } from '@/modules/core/helpers/types'
 import type { BatchedSelectOptions } from '@/modules/shared/helpers/dbHelper'
-import { executeBatchedSelect, streamRows } from '@/modules/shared/helpers/dbHelper'
+import {
+  decodeCompositeCursor,
+  encodeCompositeCursor,
+  executeBatchedSelect,
+  streamRows
+} from '@/modules/shared/helpers/dbHelper'
 import type { Knex } from 'knex'
 import type {
   GetBatchedStreamObjects,
@@ -21,12 +26,22 @@ import type {
 } from '@/modules/core/domain/objects/operations'
 import type { SpeckleObject } from '@/modules/core/domain/objects/types'
 import type { SetOptional } from 'type-fest'
-import { get, set, toNumber } from 'lodash-es'
+import { get, isNil, isString, set, toNumber } from 'lodash-es'
 import { UserInputError } from '@/modules/core/errors/userinput'
 
 const tables = {
   objects: (db: Knex) => db<ObjectRecord>(Objects.name)
 }
+
+/** The ids of all objects below an object, and how deep they are */
+const closureOf = (params: { streamId: string; objectId: string }) =>
+  knex.raw(
+    `SELECT objects.id as parent, d.key as child, d.value::numeric as mindepth, objects."streamId"
+    FROM objects
+    JOIN jsonb_each_text(objects.data->'__closure') d ON true
+    where objects."streamId" = ? and objects.id = ?`,
+    [params.streamId, params.objectId]
+  )
 
 export const getStreamObjectsFactory =
   (deps: { db: Knex }): GetStreamObjects =>
@@ -129,16 +144,7 @@ export const storeObjectsIfNotFoundFactory =
 export const getObjectChildrenStreamFactory =
   (deps: { db: Knex }): GetObjectChildrenStream =>
   async ({ streamId, objectId }) => {
-    const q = deps.db.with(
-      'object_children_closure',
-      knex.raw(
-        `SELECT objects.id as parent, d.key as child, d.value as mindepth, ? as "streamId"
-        FROM objects
-        JOIN jsonb_each_text(objects.data->'__closure') d ON true
-        where objects.id = ?`,
-        [streamId, objectId]
-      )
-    )
+    const q = deps.db.with('object_children_closure', closureOf({ streamId, objectId }))
     q.select('id')
     q.select(knex.raw('data::text as "dataText"'))
     q.from('object_children_closure')
@@ -217,16 +223,7 @@ export const getObjectChildrenFactory =
 
     let fullObjectSelect = false
 
-    const q = deps.db.with(
-      'object_children_closure',
-      knex.raw(
-        `SELECT objects.id as parent, d.key as child, d.value as mindepth, ? as "streamId"
-        FROM objects
-        JOIN jsonb_each_text(objects.data->'__closure') d ON true
-        where objects.id = ?`,
-        [streamId, objectId]
-      )
-    )
+    const q = deps.db.with('object_children_closure', closureOf({ streamId, objectId }))
 
     if (Array.isArray(select)) {
       select.forEach((field, index) => {
@@ -293,6 +290,9 @@ export const getObjectChildrenFactory =
     return { objects: rows, cursor: lastId }
   }
 
+/** Objects whose field is null have no value, as those that do not have the field */
+const withoutNull = (sql: string) => `nullif(${sql}, 'null'::jsonb)`
+
 /**
  * This query is inefficient on larger sets (n * 10k objects) as we need to return the total count on an arbitrarily (user) defined selection of objects.
  * A possible future optimisation route would be to cache the total count of a query (as objects are immutable, it will not change) on a first run, and, if found on a subsequent round, do a simpler query and merge the total count result.
@@ -306,15 +306,13 @@ export const getObjectChildrenQueryFactory =
     const depth = toNumber(params.depth || 0) || 1000
     const orderBy = params.orderBy || { field: 'id', direction: 'asc' }
 
-    // Cursors received by this service should be base64 encoded. They are generated on first entry query by this service; They should never be client-side generated.
-    const cursor: Optional<{
-      value: unknown
-      operator: string
-      field: string
-      lastSeenId?: string
-    }> = params.cursor
-      ? JSON.parse(Buffer.from(params.cursor, 'base64').toString('binary'))
-      : undefined
+    // Made below, from the last object of a page
+    const cursor = decodeCompositeCursor<{ value: unknown; lastSeenId: string }>(
+      params.cursor,
+      (c) => isString(get(c, 'lastSeenId'))
+    )
+    const descending = orderBy.direction?.toLowerCase() === 'desc'
+    const direction = descending ? 'desc' : 'asc'
 
     // Flag that keeps track of whether we select the whole "data" part of an object or not
     let fullObjectSelect = false
@@ -329,21 +327,10 @@ export const getObjectChildrenQueryFactory =
       fullObjectSelect = true
     }
 
-    const additionalIdOrderBy = orderBy.field !== 'id'
-
     const operatorsWhitelist = ['=', '>', '>=', '<', '<=', '!=']
 
     const mainQuery = deps.db
-      .with(
-        'object_children_closure',
-        knex.raw(
-          `SELECT objects.id as parent, d.key as child, d.value as mindepth, ? as "streamId"
-        FROM objects
-        JOIN jsonb_each_text(objects.data->'__closure') d ON true
-        where objects.id = ?`,
-          [streamId, objectId]
-        )
-      )
+      .with('object_children_closure', closureOf({ streamId, objectId }))
       .with('objs', (cteInnerQuery) => {
         // always select the id
         cteInnerQuery.select('id').from('object_children_closure')
@@ -399,13 +386,15 @@ export const getObjectChildrenQueryFactory =
               else whereClause = 'andWhere'
 
               // Note: castType is generated from the statement's value and operators are matched against a whitelist.
-              // If comparing with strings, the jsonb_path_query(_first) func returns json encoded strings (ie, `bar` is actually `"bar"`), hence we need to add the quotes manually to the raw provided comparison value.
+              // Strings are compared as JSON, as that is what jsonb_path_query_first returns (`bar` is actually `"bar"`).
               nestedWhereQuery[whereClause](
                 knex.raw(
                   `jsonb_path_query_first( data, ? )::${castType} ${statement.operator} ? `,
                   [
                     '$.' + statement.field,
-                    castType === 'text' ? `"${statement.value}"` : statement.value
+                    castType === 'text'
+                      ? JSON.stringify(statement.value ?? null)
+                      : statement.value
                   ]
                 )
               )
@@ -413,18 +402,14 @@ export const getObjectChildrenQueryFactory =
           })
         }
 
-        // Order by clause; validate direction!
-        const direction =
-          orderBy.direction && orderBy.direction.toLowerCase() === 'desc'
-            ? 'desc'
-            : 'asc'
         if (orderBy.field === 'id') {
           cteInnerQuery.orderBy('id', direction)
         } else {
           cteInnerQuery.orderByRaw(
-            knex.raw(`jsonb_path_query_first( data, ? ) ${direction}, id asc`, [
-              '$.' + orderBy.field
-            ])
+            knex.raw(
+              `${withoutNull('jsonb_path_query_first(data, ?)')} ${direction}, id asc`,
+              ['$.' + orderBy.field]
+            )
           )
         }
       })
@@ -432,61 +417,30 @@ export const getObjectChildrenQueryFactory =
       .from('objs')
       .joinRaw('RIGHT JOIN ( SELECT count(*) FROM "objs" ) c(total_count) ON TRUE')
 
-    // Set cursor clause, if present. If it's not present, it's an entry query; this method will return a cursor based on its given query.
-    // We have implemented keyset pagination for more efficient searches on larger sets. This approach depends on an order by value provided by the user and a (hidden) primary key.
-    // logger.debug( cursor )
+    // Keyset pagination: after the last seen object come those with a later value, and
+    // those with the same value and a later id. As in the order above, objects without
+    // a value count as the highest.
     if (cursor) {
-      let castType = 'text'
-      if (typeof cursor.value === 'string') castType = 'text'
-      if (typeof cursor.value === 'boolean') castType = 'boolean'
-      if (typeof cursor.value === 'number') castType = 'numeric'
-
-      // When strings are used inside an order clause, as mentioned above, we need to add quotes around the comparison value, as the jsonb_path_query funcs return json encoded strings (`{"test":"foo"}` => test is returned as `"foo"`)
-      if (castType === 'text') cursor.value = `"${cursor.value}"`
-
-      if (operatorsWhitelist.indexOf(cursor.operator) === -1)
-        throw new UserInputError('Invalid operator for cursor')
-
-      // Unwrapping the tuple comparison of ( userOrderByField, id ) > ( lastValueOfUserOrderBy, lastSeenId )
-      if (fullObjectSelect) {
-        if (cursor.field === 'id') {
-          mainQuery.where(knex.raw(`id ${cursor.operator} ? `, [cursor.value]))
-        } else {
-          mainQuery.where(
-            knex.raw(
-              `jsonb_path_query_first( data, ? )::${castType} ${cursor.operator}= ? `,
-              ['$.' + cursor.field, cursor.value]
-            )
-          )
-        }
+      const operator = descending ? '<' : '>'
+      if (orderBy.field === 'id') {
+        mainQuery.where('id', operator, cursor.lastSeenId)
       } else {
-        mainQuery.where(
-          knex.raw(`??::${castType} ${cursor.operator}= ? `, [
-            (select || []).indexOf(cursor.field).toString(),
-            cursor.value
-          ])
-        )
-      }
-
-      if (cursor.lastSeenId) {
-        mainQuery.andWhere((qb) => {
-          // Dunno what the TS issue here is, the JS code itself seemed to work fine as JS
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          qb.where('id' as any, '>', cursor!.lastSeenId as any)
-          if (fullObjectSelect)
-            qb.orWhere(
-              knex.raw(
-                `jsonb_path_query_first( data, ? )::${castType} ${cursor!.operator} ? `,
-                ['$.' + cursor!.field, cursor!.value]
-              )
-            )
-          else
-            qb.orWhere(
-              knex.raw(`??::${castType} ${cursor!.operator} ? `, [
-                (select || []).indexOf(cursor!.field).toString(),
-                cursor!.value
-              ])
-            )
+        const [column, name] = fullObjectSelect
+          ? ['jsonb_path_query_first(data, ?)', '$.' + orderBy.field]
+          : ['??', `${select!.indexOf(orderBy.field)}`]
+        const field = withoutNull(column)
+        const isMissing = isNil(cursor.value)
+        const value = isMissing ? null : JSON.stringify(cursor.value)
+        mainQuery.where((later) => {
+          later
+            .whereRaw(`${field} ${operator} ?::jsonb`, [name, value])
+            .orWhereRaw(`(${field} is not distinct from ?::jsonb and id > ?)`, [
+              name,
+              value,
+              cursor.lastSeenId
+            ])
+          if (isMissing && descending) later.orWhereRaw(`${field} is not null`, [name])
+          if (!isMissing && !descending) later.orWhereRaw(`${field} is null`, [name])
         })
       }
     }
@@ -527,27 +481,14 @@ export const getObjectChildrenQueryFactory =
     }
     uniqueObjs.clear()
 
-    // Assemble the cursor for an eventual next call
-    const cursorObj: typeof cursor = {
-      field: cursor?.field || orderBy.field,
-      operator:
-        cursor?.operator ||
-        (orderBy.direction && orderBy.direction.toLowerCase() === 'desc' ? '<' : '>'),
-      value: get(rows[rows.length - 1], `data.${orderBy.field}`)
-    }
-
-    // If we're not ordering by id (default case, where no order by argument is provided), we need to add the last seen id of this query in order to enable keyset pagination.
-    if (additionalIdOrderBy) {
-      cursorObj.lastSeenId = rows[rows.length - 1].id
-    }
-
-    // Cursor objects should be client-side opaque, hence we encode them to base64.
-    const cursorEncoded = Buffer.from(JSON.stringify(cursorObj), 'binary').toString(
-      'base64'
-    )
+    const last = rows[rows.length - 1]
+    const nextCursor = encodeCompositeCursor({
+      value: get(last.data, orderBy.field),
+      lastSeenId: last.id
+    })
     return {
       totalCount,
       objects: rows,
-      cursor: rows.length === limit ? cursorEncoded : null
+      cursor: rows.length === limit ? nextCursor : null
     }
   }
