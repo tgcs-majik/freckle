@@ -1,7 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { base64Decode, base64Encode } from './base64.js'
 
-describe('base64Encode & base64Decode', () => {
+describe.each(['node', 'a browser'])('base64Encode & base64Decode in %s', (where) => {
+  beforeEach(() => {
+    vi.stubGlobal('window', where === 'node' ? undefined : globalThis)
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
   it('should encode/decode a string to base64', () => {
     const str = 'Hello, World!'
     const encoded = base64Encode(str)

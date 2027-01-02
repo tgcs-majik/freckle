@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseQueryParameters } from './url.js'
+import { parseQueryParameters, RelativeURL } from './url.js'
 
 describe('parseQueryParameters', () => {
   it('returns the parameters after the question mark', () => {
@@ -91,5 +91,47 @@ describe('parseQueryParameters', () => {
     parseQueryParameters(`/x?${query}`)
 
     expect(performance.now() - started).toBeLessThan(2_000)
+  })
+})
+
+describe('RelativeURL', () => {
+  const url = () => new RelativeURL('/projects/1?a=1#top')
+
+  it('reads and changes the parts of a URL without a server', () => {
+    const changed = url()
+    expect(changed.pathname).toBe('/projects/1')
+    expect(changed.searchParams.get('a')).toBe('1')
+    expect(changed.hash).toBe('#top')
+
+    changed.searchParams.set('b', '2')
+    changed.hash = ''
+    expect(changed.href).toBe('/projects/1?a=1&b=2')
+  })
+
+  it('writes the whole URL, and the path alone', () => {
+    expect(String(url())).toBe('/projects/1?a=1#top')
+    expect(JSON.stringify({ url: url() })).toBe('{"url":"/projects/1?a=1#top"}')
+    expect(url().fullPath).toBe('/projects/1?a=1#top')
+    expect(url().path).toBe('/projects/1')
+    expect(url().pathOnly).toBe('/projects/1')
+  })
+
+  it.each(<const>[
+    'host',
+    'hostname',
+    'origin',
+    'password',
+    'port',
+    'protocol',
+    'username'
+  ])('has no %s, and says so', (part) => {
+    expect(() => url()[part]).toThrow(`${part} is not supported in a relative URL`)
+  })
+
+  it('parses what can be parsed', () => {
+    expect(RelativeURL.canParse('/a?b')).toBe(true)
+    expect(RelativeURL.parse('/a?b')?.href).toBe('/a?b')
+    expect(RelativeURL.canParse('http://[::1/a')).toBe(false)
+    expect(RelativeURL.parse('http://[::1/a')).toBeNull()
   })
 })

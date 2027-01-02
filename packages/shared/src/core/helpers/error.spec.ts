@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest'
-import { errorToString, getErrorMessage } from './error.js'
+import {
+  collectLongTrace,
+  createUncoveredError,
+  ensureError,
+  errorToString,
+  getErrorMessage,
+  throwUncoveredError,
+  UncoveredError
+} from './error.js'
 
 describe('errorToString', () => {
   it('should stringify non-Error objects', () => {
@@ -211,5 +219,68 @@ describe('getErrorMessage', () => {
     const error = new Error('')
     const result = getErrorMessage(error)
     expect(result).toBe('')
+  })
+})
+
+describe('ensureError', () => {
+  it('returns an error as it is', () => {
+    const error = new TypeError('no')
+    expect(ensureError(error, 'another text')).toBe(error)
+  })
+
+  it('makes an error of anything else, which tells what it was', () => {
+    const error = ensureError({ code: 1 }, 'Import failed')
+    expect(error).toBeInstanceOf(Error)
+    expect(error.message).toBe('Import failed. Cause: {"code":1}')
+  })
+
+  it('has only the text if there is nothing to tell', () => {
+    expect(ensureError(undefined, 'Import failed').message).toBe('Import failed')
+    expect(ensureError(null, 'Import failed').message).toBe('Import failed')
+
+    const circular: Record<string, unknown> = {}
+    circular.self = circular
+    expect(ensureError(circular, 'Import failed').message).toBe('Import failed')
+  })
+})
+
+describe('throwUncoveredError', () => {
+  it('names the case that nobody thought of', () => {
+    expect(() => throwUncoveredError('new-kind' as never)).toThrow(UncoveredError)
+    expect(createUncoveredError('new-kind').message).toBe(
+      'Uncovered error case new-kind.'
+    )
+    expect(createUncoveredError({ kind: 1 }).message).toBe(
+      'Uncovered error case {"kind":1}.'
+    )
+  })
+})
+
+describe('errorToString with an empty cause', () => {
+  it('goes on to the next one', () => {
+    const error = Object.assign(new Error('no'), {
+      ['jse_cause']: undefined,
+      cause: 'the disk is full'
+    })
+    expect(errorToString(error)).toContain('Cause: "the disk is full"')
+  })
+})
+
+describe('collectLongTrace', () => {
+  const deep = (depth: number, limit?: number): string =>
+    depth ? deep(depth - 1, limit) : collectLongTrace(limit)
+
+  it('starts at the caller, and is as long as asked', () => {
+    const lines = deep(50, 20).split('\n')
+    // One line of the limit is the function itself
+    expect(lines).toHaveLength(19)
+    expect(lines[0]).toContain('at deep')
+    expect(deep(50).split('\n')).toHaveLength(29)
+  })
+
+  it('leaves the length of other traces alone', () => {
+    const before = Error.stackTraceLimit
+    collectLongTrace(before + 7)
+    expect(Error.stackTraceLimit).toBe(before)
   })
 })
