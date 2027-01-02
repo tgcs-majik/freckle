@@ -110,48 +110,35 @@ export const sendObjectPreviewFactory =
     makeOgImage: typeof makeOgImage
   }): SendObjectPreview =>
   async (req, res, streamId, objectId, angle) => {
-    let previewBufferOrFile = await deps.getObjectPreviewBufferOrFilepath({
+    const preview = await deps.getObjectPreviewBufferOrFilepath({
       streamId,
       objectId,
       angle
     })
 
-    if (req.query.postprocess === 'og') {
-      const stream = await deps.getStream({ streamId: req.params.streamId })
-      const streamName = stream!.name
-
-      if (previewBufferOrFile.type === 'file') {
-        previewBufferOrFile = {
-          type: 'buffer',
-          buffer: await deps.makeOgImage(previewBufferOrFile.file, streamName)
-        }
-      } else {
-        previewBufferOrFile = {
-          type: 'buffer',
-          buffer: await deps.makeOgImage(previewBufferOrFile.buffer, streamName)
-        }
-      }
-    }
-    if (previewBufferOrFile.error) {
+    if (preview.error) {
       res.set('X-Preview-Error', 'true')
     }
-    if (previewBufferOrFile.errorCode) {
-      res.set('X-Preview-Error-Code', previewBufferOrFile.errorCode)
+    if (preview.errorCode) {
+      res.set('X-Preview-Error-Code', preview.errorCode)
     }
-    if (previewBufferOrFile.type === 'file') {
-      // we can't cache these cause they may switch to proper buffer previews in a sec
-      // at least if they're not in the error state which they will not get out of (and thus can be cached in that scenario)
-      if (previewBufferOrFile.error) {
-        res.set('Cache-Control', 'private, max-age=604800')
-      } else {
-        res.set('Cache-Control', 'no-cache, no-store')
-      }
-      res.sendFile(previewBufferOrFile.file)
+    // A file without an error stands in for a preview that can be there in a moment.
+    // Previews and errors do not change any more
+    res.set(
+      'Cache-Control',
+      preview.type === 'file' && !preview.error
+        ? 'no-cache, no-store'
+        : 'private, max-age=604800'
+    )
+
+    if (req.query.postprocess === 'og') {
+      const stream = await deps.getStream({ streamId })
+      const input = preview.type === 'file' ? preview.file : preview.buffer
+      res.contentType('image/png').send(await deps.makeOgImage(input, stream!.name))
+    } else if (preview.type === 'file') {
+      res.sendFile(preview.file, { cacheControl: false })
     } else {
-      res.contentType('image/png')
-      // If the preview is a buffer, it comes from the DB and can be cached on clients
-      res.set('Cache-Control', 'private, max-age=604800')
-      res.send(previewBufferOrFile.buffer)
+      res.contentType('image/png').send(preview.buffer)
     }
   }
 
