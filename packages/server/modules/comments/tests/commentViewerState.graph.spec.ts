@@ -20,7 +20,10 @@ import { createTestCommit } from '@/test/speckle-helpers/commitHelper'
 import type { BasicTestStream } from '@/test/speckle-helpers/streamHelper'
 import { createTestStream } from '@/test/speckle-helpers/streamHelper'
 import { RichTextEditor } from '@speckle/shared'
-import { formatSerializedViewerState } from '@speckle/shared/viewer/state'
+import {
+  formatSerializedViewerState,
+  SERIALIZED_VIEWER_STATE_VERSION
+} from '@speckle/shared/viewer/state'
 import { expect } from 'chai'
 
 describe('What the viewer showed when a comment was made', () => {
@@ -217,6 +220,51 @@ describe('What the viewer showed when a comment was made', () => {
 
     const comment = await read(res.data!.commentMutations.create.id)
     expect(comment.viewerState).to.deep.equal(formatSerializedViewerState(viewerState))
+  })
+
+  it('can still be read by clients that know only the old format', async () => {
+    const viewerState = buildState()
+    const { data } = await readWithData({
+      version: SERIALIZED_VIEWER_STATE_VERSION,
+      state: viewerState
+    })
+    expect(data).to.deep.equal({
+      ...oldData,
+      filters: { ...oldData.filters, sectionBox: viewerState.ui.sectionBox },
+      sectionBox: viewerState.ui.sectionBox
+    })
+  })
+
+  it('can be read in the old format with nothing in it', async () => {
+    const { ui, ...state } = buildState()
+    const { data } = await readWithData({
+      version: SERIALIZED_VIEWER_STATE_VERSION,
+      state: {
+        ...state,
+        viewer: {},
+        ui: { camera: { ...ui.camera, isOrthoProjection: false, zoom: 0 } }
+      }
+    })
+    const sectionBox = {
+      min: [0, 0, 0],
+      max: [0, 0, 0],
+      rotation: [1, 0, 0, 0, 1, 0, 0, 0, 1]
+    }
+    expect(data).to.deep.equal({
+      camPos: [1, 2, 3, 4, 5, 6, 0, 1],
+      filters: {
+        hiddenIds: [],
+        isolatedIds: [],
+        propertyInfoKey: null,
+        passMin: null,
+        passMax: null,
+        sectionBox
+      },
+      // Where the camera looks at
+      location: { x: 4, y: 5, z: 6 },
+      sectionBox,
+      selection: null
+    })
   })
 
   it('may be missing', async () => {
