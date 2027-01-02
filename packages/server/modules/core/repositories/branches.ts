@@ -12,7 +12,10 @@ import type {
   CommitRecord
 } from '@/modules/core/helpers/types'
 import type { BatchedSelectOptions } from '@/modules/shared/helpers/dbHelper'
-import { executeBatchedSelect } from '@/modules/shared/helpers/dbHelper'
+import {
+  escapeLikePattern,
+  executeBatchedSelect
+} from '@/modules/shared/helpers/dbHelper'
 import crs from 'crypto-random-string'
 import type { Knex } from 'knex'
 import { clamp, isUndefined, last, trim } from 'lodash-es'
@@ -102,31 +105,38 @@ export const getStreamBranchesByNameFactory =
     const q = tables
       .branches(deps.db)
       .where(Branches.col.streamId, streamId)
-      .andWhere((w1) => {
-        w1.where(
-          knex.raw('LOWER(??) ilike ANY(?)', [
+      .andWhere((w) => {
+        // The database has other small letters for some old names, such as "İ"
+        w.where(
+          knex.raw('LOWER(??) LIKE ANY(?)', [
             Branches.col.name,
-            names.map((n) => n.toLowerCase() + (startsWithName ? '%' : ''))
+            names.map(
+              (n) => escapeLikePattern(n.toLowerCase()) + (startsWithName ? '%' : '')
+            )
           ])
-        )
-
-        if (!options?.startsWithName) {
-          // There are some edge cases with branches that have backwards slashes in their name that break the query,
-          // hence the extra condition
-          w1.orWhereIn(Branches.col.name, names)
-        }
+        ).orWhereIn(Branches.col.name, names)
       })
 
     return await q
   }
+
+/**
+ * Names do not differ by capitals, but old branches can. So the exact name goes first
+ */
+export const pickBranchByName = (branches: BranchRecord[], name: string) =>
+  branches.find((b) => b.name === name) ??
+  branches.find((b) => b.name.toLowerCase() === name.toLowerCase()) ??
+  null
 
 export const getStreamBranchByNameFactory =
   (deps: { db: Knex }): GetStreamBranchByName =>
   async (streamId: string, name: string) => {
     if (!streamId || !name) return null
 
-    const [first] = await getStreamBranchesByNameFactory(deps)(streamId, [name])
-    return first || null
+    return pickBranchByName(
+      await getStreamBranchesByNameFactory(deps)(streamId, [name]),
+      name
+    )
   }
 
 export const getBatchedStreamBranchesFactory =
@@ -440,9 +450,10 @@ const getModelTreeItemsFilteredBaseQueryFactory =
       ])
       .leftJoin(BranchesJoin.name, (lj) => {
         lj.on(
-          BranchesJoin.col.name,
-          'ilike',
-          knex.raw(`(?? || '/%')`, [Branches.col.name])
+          knex.raw(`starts_with(LOWER(??), LOWER(??) || '/')`, [
+            BranchesJoin.col.name,
+            Branches.col.name
+          ])
         )
           .andOn(BranchesJoin.col.name, '!=', Branches.col.name)
           .andOn(BranchesJoin.col.streamId, '=', Branches.col.streamId)

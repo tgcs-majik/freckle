@@ -29,6 +29,11 @@ export type BatchedSelectOptions = {
 }
 
 /**
+ * Escapes the wildcards of LIKE, so that the text matches only itself
+ */
+export const escapeLikePattern = (text: string) => text.replace(/[\\%_]/g, '\\$&')
+
+/**
  * Batches a SELECT query through the use of LIMIT/OFFSET
  */
 export async function* executeBatchedSelect<

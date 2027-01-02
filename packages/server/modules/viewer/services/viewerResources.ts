@@ -108,7 +108,7 @@ const getVersionResourceGroupsIncludingAllVersionsFactory =
     const branchCommits = await deps.getAllBranchCommits({ branchIds: allBranchIds })
 
     for (const folderResource of folderResources) {
-      const prefix = folderResource.folderName
+      const prefix = folderResource.folderName.toLowerCase()
       const folderModels = foldersModels.filter((m) =>
         m.name.toLowerCase().startsWith(prefix)
       )
@@ -205,7 +205,7 @@ const getVersionResourceGroupsLoadedVersionsOnlyFactory =
     const modelLatestVersions = keyBy(latestVersions, 'branchId')
 
     for (const folderResource of folderResources) {
-      const prefix = folderResource.folderName
+      const prefix = folderResource.folderName.toLowerCase()
       const folderModels = foldersModels.filter((m) =>
         m.name.toLowerCase().startsWith(prefix)
       )

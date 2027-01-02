@@ -72,6 +72,30 @@ describe('The tree of models', () => {
     })
   })
 
+  it('does not take the children of a model with a similar name', async () => {
+    const stream = await createTestStream(buildBasicTestProject(), me)
+    for (const name of ['level_1', 'level-1/part'])
+      await createTestBranch({
+        branch: buildBasicTestModel({ name }),
+        stream,
+        owner: me
+      })
+    const { data } = await apollo.execute(
+      GetProjectModelsTreeDocument,
+      { projectId: stream.id, filter: { search: 'level' } },
+      { assertNoErrors: true }
+    )
+    expect(
+      data!.project.modelsTree.items.map(({ fullName, hasChildren }) => ({
+        fullName,
+        hasChildren
+      }))
+    ).to.deep.equal([
+      { fullName: 'level-1/part', hasChildren: false },
+      { fullName: 'level_1', hasChildren: false }
+    ])
+  })
+
   it('knows which children have children', async () => {
     expect(await childrenOf('house')).to.deep.equal([
       { name: 'first floor', fullName: 'house/first floor', hasChildren: true },

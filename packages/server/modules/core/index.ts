@@ -22,10 +22,7 @@ import type { HooksConfig, Hook, ExecuteHooks } from '@/modules/core/hooks'
 import { reportSubscriptionEventsFactory } from '@/modules/core/events/subscriptionListeners'
 import { getEventBus } from '@/modules/shared/services/eventBus'
 import { publish } from '@/modules/shared/utils/subscriptions'
-import {
-  getImplicitUserProjectsCountFactory,
-  getStreamCollaboratorsFactory
-} from '@/modules/core/repositories/streams'
+import { getImplicitUserProjectsCountFactory } from '@/modules/core/repositories/streams'
 import { reportUserEventsFactory } from '@/modules/core/events/userTracking'
 import { coreLogger } from '@/modules/core/logger'
 import { updateUserMixpanelProfileFactory } from '@/modules/core/services/users/tracking'
@@ -106,8 +103,7 @@ const coreModule: SpeckleModule<{
       // Setup up various eventBus listeners
       reportSubscriptionEventsFactory({
         eventListen: getEventBus().listen,
-        publish,
-        getStreamCollaborators: getStreamCollaboratorsFactory({ db })
+        publish
       })()
 
       reportUserEventsFactory({

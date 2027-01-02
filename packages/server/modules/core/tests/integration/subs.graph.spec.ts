@@ -19,6 +19,7 @@ import {
 } from '@/modules/core/repositories/commits'
 import {
   getCommitStreamFactory,
+  getStreamCollaboratorsFactory,
   getStreamFactory,
   getStreamRolesFactory,
   getStreamsFactory,
@@ -118,7 +119,8 @@ const buildDeleteProject = async (params: { projectId: string; ownerId: string }
     }),
     emitEvent: getEventBus().emit,
     deleteAllResourceInvites: deleteAllResourceInvitesFactory({ db }),
-    getStream: getStreamFactory({ db: projectDb })
+    getStream: getStreamFactory({ db: projectDb }),
+    getStreamCollaborators: getStreamCollaboratorsFactory({ db: projectDb })
   })
   return async () => deleteStreamAndNotify(projectId, ownerId)
 }

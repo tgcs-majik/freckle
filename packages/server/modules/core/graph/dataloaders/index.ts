@@ -44,7 +44,8 @@ import {
   getBranchesByIdsFactory,
   getBranchLatestCommitsFactory,
   getStreamBranchCountsFactory,
-  getStreamBranchesByNameFactory
+  getStreamBranchesByNameFactory,
+  pickBranchByName
 } from '@/modules/core/repositories/branches'
 import { metaHelpers } from '@/modules/core/helpers/meta'
 import { Users } from '@/modules/core/dbSchema'
@@ -325,11 +326,11 @@ const dataLoadersDefinition = defineRequestDataloaders(
               if (!loader) {
                 loader = createLoader<string, Nullable<BranchRecord>>(
                   async (branchNames) => {
-                    const results = keyBy(
-                      await getStreamBranchesByName(streamId, branchNames.slice()),
-                      'name'
+                    const branches = await getStreamBranchesByName(
+                      streamId,
+                      branchNames.slice()
                     )
-                    return branchNames.map((n) => results[n] || null)
+                    return branchNames.map((n) => pickBranchByName(branches, n))
                   }
                 )
                 streamBranchLoaders.set(streamId, loader)
