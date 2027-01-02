@@ -85,6 +85,13 @@ const getAdminUsersListCollection = getAdminUsersListCollectionFactory({
   getUsers: legacyGetPaginatedUsersFactory({ db })
 })
 
+const toKnownFlag = (key: string) => {
+  if (!isUsersMetaFlag(key)) {
+    throw new InvalidArgumentError(`User flag ${key} is not known.`)
+  }
+  return key
+}
+
 export default {
   Query: {
     async activeUser(_parent, _args, context) {
@@ -218,6 +225,13 @@ export default {
     })
   },
   UserMeta: {
+    flag: async (parent, { key }, ctx) => {
+      const metaVal = await ctx.loaders.users.getUserMeta.load({
+        userId: parent.userId,
+        key: toKnownFlag(key)
+      })
+      return !!metaVal?.value
+    },
     newWorkspaceExplainerDismissed: async (parent, _args, ctx) => {
       const metaVal = await ctx.loaders.users.getUserMeta.load({
         userId: parent.userId,
@@ -510,12 +524,8 @@ export default {
   },
   UserMetaMutations: {
     setFlag: async (_parent, { key, value }, ctx) => {
-      if (!isUsersMetaFlag(key)) {
-        throw new InvalidArgumentError(`User flag ${key} is not known.`)
-      }
-
       const meta = metaHelpers(Users, db)
-      const res = await meta.set(ctx.userId!, key, value)
+      const res = await meta.set(ctx.userId!, toKnownFlag(key), value)
 
       return !!res.value
     },
