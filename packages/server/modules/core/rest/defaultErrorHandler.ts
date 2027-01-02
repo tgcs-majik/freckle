@@ -4,7 +4,7 @@ import { getCause } from '@/modules/shared/helpers/errorHelper'
 import type { Optional } from '@speckle/shared'
 import { ensureError } from '@speckle/shared'
 import type { ErrorRequestHandler } from 'express'
-import { get, isNumber } from 'lodash-es'
+import { get, inRange, isNumber } from 'lodash-es'
 import VError from 'verror'
 import { logger as defaultLogger } from '@/observability/logging'
 
@@ -18,7 +18,10 @@ export const resolveStatusCode = (e: Error): number => {
     if (infoStatus) return infoStatus
   }
 
-  return 500
+  // Express and its parsers say with these what is wrong with the request
+  const isRequestError = e instanceof URIError || get(e, 'expose') === true
+  const status = Number(get(e, 'status'))
+  return isRequestError && inRange(status, 400, 500) ? status : 500
 }
 
 export const resolveErrorInfo = (e: Error): Record<string, unknown> => {
@@ -69,8 +72,14 @@ export const defaultErrorHandler: ErrorRequestHandler = (err, req, res, next) =>
   // Add the error to the request context, this allows it to be logged by pino-http
   if (!req.context) req.context = { auth: false }
   if (!req.context.err) req.context.err = e
+
+  // Too late for another answer. Express closes the connection, so that nobody takes
+  // what was sent for complete
+  if (res.headersSent) {
+    return next(err)
+  }
+
   res.status(resolveStatusCode(e)).json({
     error: resolveErrorInfo(e)
   })
-  next(err)
 }
