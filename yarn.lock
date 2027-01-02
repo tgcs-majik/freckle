@@ -9702,6 +9702,7 @@ __metadata:
   resolution: "@speckle/webhook-service@workspace:packages/webhook-service"
   dependencies:
     "@speckle/shared": "workspace:^"
+    c8: "npm:^10.1.3"
     cross-env: "npm:^7.0.3"
     eslint: "npm:^9.4.0"
     eslint-config-prettier: "npm:^9.1.0"
@@ -9712,7 +9713,6 @@ __metadata:
     pino-http: "npm:^8.0.0"
     pino-pretty: "npm:^9.1.1"
     prettier: "npm:^2.5.1"
-    private-ip: "npm:^2.3.3"
     prom-client: "npm:^14.0.1"
     verror: "npm:^1.10.1"
     znv: "npm:^0.4.0"
@@ -22781,24 +22781,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ip-regex@npm:^4.0.0, ip-regex@npm:^4.3.0":
-  version: 4.3.0
-  resolution: "ip-regex@npm:4.3.0"
-  checksum: 10/7ff904b891221b1847f3fdf3dbb3e6a8660dc39bc283f79eb7ed88f5338e1a3d1104b779bc83759159be266249c59c2160e779ee39446d79d4ed0890dfd06f08
-  languageName: node
-  linkType: hard
-
 "ipaddr.js@npm:1.9.1":
   version: 1.9.1
   resolution: "ipaddr.js@npm:1.9.1"
   checksum: 10/864d0cced0c0832700e9621913a6429ccdc67f37c1bd78fb8c6789fff35c9d167cb329134acad2290497a53336813ab4798d2794fd675d5eb33b5fdf0982b9ca
-  languageName: node
-  linkType: hard
-
-"ipaddr.js@npm:^2.0.1":
-  version: 2.0.1
-  resolution: "ipaddr.js@npm:2.0.1"
-  checksum: 10/b809f60af0473f1452480b05a2cec8270284290d18d2778df522d08e0b6d0db21b84f5bf4949190f3c728794d3eef36bfaeff14a1e1acf6045553f4532b119de
   languageName: node
   linkType: hard
 
@@ -23087,15 +23073,6 @@ __metadata:
   dependencies:
     ip-regex: "npm:^2.0.0"
   checksum: 10/ad85d3a0bccca2c0096f5067b8f5fd0a0f9a26e5ed0990bb88eca004853422fbec4a26ec7a70342888f866074a9720b2cc11428e26c5950d6822a1dbefb80307
-  languageName: node
-  linkType: hard
-
-"is-ip@npm:^3.1.0":
-  version: 3.1.0
-  resolution: "is-ip@npm:3.1.0"
-  dependencies:
-    ip-regex: "npm:^4.0.0"
-  checksum: 10/da2c2b282407194adf2320bade0bad94be9c9d0bdab85ff45b1b62d8185f31c65dff3884519d57bf270277e5ea2046c7916a6e5a6db22fe4b7ddcdd3760f23eb
   languageName: node
   linkType: hard
 
@@ -30010,18 +29987,6 @@ __metadata:
   version: 1.0.42
   resolution: "printable-characters@npm:1.0.42"
   checksum: 10/5fd9f44f2b24c9d875a97642a72be27f53aaac7f0f8f2792f969f3082e4516878db21cfa999f827606b002a890e6afeac0e0cc8dcb0d2d7965252975e634c6b2
-  languageName: node
-  linkType: hard
-
-"private-ip@npm:^2.3.3":
-  version: 2.3.3
-  resolution: "private-ip@npm:2.3.3"
-  dependencies:
-    ip-regex: "npm:^4.3.0"
-    ipaddr.js: "npm:^2.0.1"
-    is-ip: "npm:^3.1.0"
-    netmask: "npm:^2.0.2"
-  checksum: 10/c362d1b07ecbcc01127333b659e6240f80fca8df597b87011c5276412acfc5ff2ef0453b545bcea28bd45e3642e2bfeaf07de2c431352b366f48e221e6ec6a3a
   languageName: node
   linkType: hard
 
