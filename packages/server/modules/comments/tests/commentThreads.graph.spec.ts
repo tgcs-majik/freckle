@@ -135,13 +135,16 @@ describe('Comment threads', () => {
   })
 
   describe('of a project', () => {
-    const threadsWith = async (filter?: ProjectCommentsFilter, page?: Page) => {
+    const read = async (filter?: ProjectCommentsFilter, page?: Page, user = owner) => {
       const res = await apollo.execute(
         GetProjectCommentThreadsDocument,
         { projectId: project.id, filter, ...page },
-        { assertNoErrors: true }
+        { ...as(user), assertNoErrors: true }
       )
-      const collection = res.data!.project.commentThreads
+      return res.data!.project.commentThreads
+    }
+    const threadsWith = async (filter?: ProjectCommentsFilter, page?: Page) => {
+      const collection = await read(filter, page)
       return {
         ...named(collection),
         totalArchivedCount: collection.totalArchivedCount
@@ -248,6 +251,21 @@ describe('Comment threads', () => {
         totalArchivedCount: 1,
         cursor: null
       })
+    })
+
+    it('know what they are about, and whether somebody has seen them', async () => {
+      const { items } = await read(undefined, undefined, contributor)
+      const about = (resourceId: string, resourceType = 'commit') => [
+        { resourceId, resourceType }
+      ]
+      expect(
+        items.map(({ resources, viewedAt }) => [resources, !!viewedAt])
+      ).to.deep.equal([
+        [about(newRoof.objectId, 'object'), false],
+        [about(newRoof.id), true],
+        [about(newHouse.id), false],
+        [about(oldHouse.id), false]
+      ])
     })
 
     it('can be only counted', async () => {
