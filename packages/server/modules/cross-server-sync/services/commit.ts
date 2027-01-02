@@ -12,6 +12,7 @@ import {
   createApolloClient,
   assertValidGraphQLResult
 } from '@/modules/cross-server-sync/utils/graphqlClient'
+import { parseServerUrl } from '@/modules/cross-server-sync/utils/url'
 import { CrossServerCommitSyncError } from '@/modules/cross-server-sync/errors'
 import type {
   CrossSyncBranchMetadataQuery,
@@ -49,8 +50,8 @@ type ObjectLoaderObject = Record<string, unknown> & {
 type CommitMetadata = Awaited<ReturnType<typeof getCommitMetadata>>
 type ViewerThread = Awaited<ReturnType<typeof getViewerThreads>>[0]
 
-const COMMIT_URL_RGX = /((https?:\/\/)?[\w.\-_]+)\/streams\/([\w]+)\/commits\/([\w]+)/i
-const MODEL_URL_RGX = /((https?:\/\/)?[\w.\-_]+)\/projects\/([\w]+)\/models\/([\w@,]+)/i
+const COMMIT_PATH_RGX = /^\/streams\/(\w+)\/commits\/(\w+)/i
+const MODEL_PATH_RGX = /^\/projects\/(\w+)\/models\/([\w@,]+)/i
 
 const commitBranchMetadataQuery = gql`
   query CrossSyncCommitBranchMetadata($streamId: String!, $commitId: String!) {
@@ -163,10 +164,12 @@ const viewerThreadsQuery = gql`
 `
 
 const parseCommitUrl = async (url: string, token?: string) => {
-  const [, origin, , streamId, commitId] = COMMIT_URL_RGX.exec(url) || []
-  if (!origin || !streamId || !commitId) {
-    return undefined
-  }
+  const parsed = parseServerUrl(url, COMMIT_PATH_RGX)
+  if (!parsed) return undefined
+  const {
+    origin,
+    ids: [streamId, commitId]
+  } = parsed
 
   // find branch id
   const client = await createApolloClient(origin, { token })
@@ -179,10 +182,12 @@ const parseCommitUrl = async (url: string, token?: string) => {
 }
 
 const parseModelUrl = async (url: string, token?: string) => {
-  const [, origin, , streamId, resourceUrlString] = MODEL_URL_RGX.exec(url) || []
-  if (!origin || !streamId || !resourceUrlString) {
-    return undefined
-  }
+  const parsed = parseServerUrl(url, MODEL_PATH_RGX)
+  if (!parsed) return undefined
+  const {
+    origin,
+    ids: [streamId, resourceUrlString]
+  } = parsed
 
   const client = await createApolloClient(origin, { token })
   const resources = await getViewerResources(client, {
@@ -416,44 +421,30 @@ const saveNewThreadsFactory =
     if (!threadInputs.length) return
 
     logger.info(`Creating ${threadInputs.length} new comment threads...`)
-    const res = await Promise.all(
-      threadInputs.map((i) =>
-        deps.createCommentThreadAndNotify(i.input, commentAuthor.id).then((c) => ({
-          originalData: i,
-          newComment: c
-        }))
-      )
-    )
-    logger.info(`...created ${res.length} new comment threads!`)
+    // The newest comes first, and the time of a new comment gives its place. So these are
+    // made one after the other, from old to new
+    for (const { originalComment, input } of threadInputs.reverse()) {
+      const thread = await deps.createCommentThreadAndNotify(input, commentAuthor.id)
 
-    for (const resItem of res) {
-      const { originalData, newComment } = resItem
-      const { originalComment } = originalData
-      const { replies } = originalComment
-      if (!replies) continue
-
+      const replies = originalComment.replies.items.filter((i) => !!i.text?.doc)
       logger.info(
-        `Creating ${replies.items.length} new replies for comment thread ${originalComment.id}...`
+        `Creating ${replies.length} new replies for comment thread ${originalComment.id}...`
       )
-      await Promise.all(
-        replies.items
-          .filter((i) => !!i.text?.doc)
-          .map((r) =>
-            deps.createCommentReplyAndNotify(
-              {
-                content: {
-                  doc: r.text?.doc,
-                  blobIds: []
-                },
-                threadId: newComment.id,
-                projectId: targetStream.id
-              },
-              commentAuthor.id
-            )
-          )
-      )
-      logger.info(`...created ${replies.items.length} new replies!`)
+      for (const reply of replies.reverse()) {
+        await deps.createCommentReplyAndNotify(
+          {
+            content: {
+              doc: reply.text?.doc,
+              blobIds: []
+            },
+            threadId: thread.id,
+            projectId: targetStream.id
+          },
+          commentAuthor.id
+        )
+      }
     }
+    logger.info(`...created ${threadInputs.length} new comment threads!`)
   }
 
 type SaveNewCommitDeps = {
@@ -511,11 +502,7 @@ const createNewObjectFactory =
 
     const newObjectId = await deps.createObject({
       streamId: targetStreamId,
-      object: {
-        ...newObject,
-        id: newObject.id,
-        speckleType: newObject.speckleType || newObject.speckle_type || 'Base'
-      }
+      object: newObject
     })
 
     const newRecord = await deps.getObject(newObjectId, targetStreamId)
@@ -633,14 +620,6 @@ export const downloadCommitFactory =
     const commit = await getCommitMetadata(client, parsedCommitUrl)
     logger.debug('Loaded commit metadata: %s', JSON.stringify(commit))
 
-    const newCommitId = await saveNewCommitFactory(deps)(commit, localResources)
-    const newResources = {
-      ...localResources,
-      newCommitId
-    }
-
-    logger.debug(`Created new local commit: ${newCommitId}`)
-
     logger.debug(`Pulling & saving all objects! (${commit.totalChildrenCount})`)
     await loadAllObjectsFromParentFactory({
       createNewObject: createNewObjectFactory(deps)
@@ -653,6 +632,15 @@ export const downloadCommitFactory =
       },
       { logger }
     )
+
+    // Needs its object, and nobody should see it without its children
+    const newCommitId = await saveNewCommitFactory(deps)(commit, localResources)
+    const newResources = {
+      ...localResources,
+      newCommitId
+    }
+
+    logger.debug(`Created new local commit: ${newCommitId}`)
 
     if (localResources.commentAuthor) {
       logger.debug(`Pulling & saving all comments w/ #${commentAuthorId} as author!`)

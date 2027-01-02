@@ -7,6 +7,7 @@ import {
   gql,
   assertValidGraphQLResult
 } from '@/modules/cross-server-sync/utils/graphqlClient'
+import { parseServerUrl } from '@/modules/cross-server-sync/utils/url'
 import type { CrossSyncProjectMetadataQuery } from '@/modules/core/graph/generated/graphql'
 import { omit } from 'lodash-es'
 import { getFrontendOrigin } from '@/modules/shared/helpers/envHelper'
@@ -23,7 +24,10 @@ import type { GetUser } from '@/modules/core/domain/users/operations'
 
 type ProjectMetadata = Awaited<ReturnType<typeof getProjectMetadata>>
 
-const PROJECT_URL_RGX = /((https?:\/\/)?[\w.\-_]+)\/projects\/([\w]+)\/?/i
+/** More than any real project has, so that no server can fill the memory of this one */
+const MAX_VERSION_COUNT = 100_000
+
+const PROJECT_PATH_RGX = /^\/projects\/(\w+)/i
 
 const projectMetadataQuery = gql`
   query CrossSyncProjectMetadata($id: String!, $versionsCursor: String) {
@@ -64,12 +68,12 @@ const getLocalResourcesFactory =
   }
 
 const parseIncomingUrl = (projectUrl: string) => {
-  const [, origin, , projectId] = PROJECT_URL_RGX.exec(projectUrl) || []
-  if (!origin || !projectId) {
+  const url = parseServerUrl(projectUrl, PROJECT_PATH_RGX)
+  if (!url) {
     throw new CrossServerProjectSyncError('Invalid project URL')
   }
 
-  return { origin, projectId }
+  return { origin: url.origin, projectId: url.ids[0] }
 }
 
 const getProjectMetadata = async (params: {
@@ -78,36 +82,37 @@ const getProjectMetadata = async (params: {
 }) => {
   const { client, projectId } = params
 
-  // Load 1st page
-  const res = await client.query<CrossSyncProjectMetadataQuery>({
-    query: projectMetadataQuery,
-    variables: {
-      id: projectId
-    }
-  })
-  assertValidGraphQLResult(res, 'Project metadata query')
-
-  const projectInfo = omit(res.data.project, ['versions'])
-  const versions = res.data.project.versions.items
-
   // Load all pages of versions
-  let cursor = res.data.project.versions.cursor
-  let failsafe = 10
-  while (cursor && failsafe-- > 0) {
+  const loadPage = async (versionsCursor?: string | null) => {
     const res = await client.query<CrossSyncProjectMetadataQuery>({
       query: projectMetadataQuery,
-      variables: {
-        id: projectId,
-        versionsCursor: cursor
-      }
+      variables: { id: projectId, versionsCursor }
     })
     assertValidGraphQLResult(res, 'Project metadata query')
-    versions.push(...res.data.project.versions.items)
-    cursor = res.data.project.versions.cursor
+    return res.data.project
   }
 
-  // Sort versions by descending creation data
-  versions.sort(
+  let page = await loadPage()
+  const projectInfo = omit(page, ['versions'])
+  const versionsById = new Map<string, (typeof page)['versions']['items'][number]>()
+  while (true) {
+    const { items, cursor } = page.versions
+    const knownVersions = versionsById.size
+    items.forEach((version) => versionsById.set(version.id, version))
+    if (versionsById.size > MAX_VERSION_COUNT) {
+      throw new CrossServerProjectSyncError('The project has too many versions')
+    }
+    if (!cursor) break
+    if (versionsById.size === knownVersions) {
+      throw new CrossServerProjectSyncError(
+        'The other server gives more and more pages without new versions'
+      )
+    }
+    page = await loadPage(cursor)
+  }
+
+  // Sort versions from old to new
+  const versions = [...versionsById.values()].sort(
     (a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime()
   )
 
