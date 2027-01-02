@@ -93,8 +93,6 @@ async def job_manager(logger: structlog.stdlib.BoundLogger):
         metrics.METRICS_TRACKER = None
         metrics.HOST_APP = "ifc"
 
-        speckle_client = setup_client(job.payload)
-
         job_id = job.id
         job_status = JobStatus.QUEUED
         ex: Exception | None = None
@@ -134,7 +132,7 @@ async def job_manager(logger: structlog.stdlib.BoundLogger):
                     version_id=version_id,
                 )
 
-                _ = speckle_client.file_import.finish_file_import_job(
+                _ = setup_client(job.payload).file_import.finish_file_import_job(
                     FileImportSuccessInput(
                         project_id=job.payload.project_id,
                         # the blob id identifies the "job" here
@@ -172,7 +170,9 @@ async def job_manager(logger: structlog.stdlib.BoundLogger):
                     # we should be reporting the failure to the server
                     logger.error("job processing failed", exc_info=ex)
                     try:
-                        _ = speckle_client.file_import.finish_file_import_job(
+                        _ = setup_client(
+                            job.payload
+                        ).file_import.finish_file_import_job(
                             FileImportErrorInput(
                                 project_id=job.payload.project_id,
                                 # the blob id identifies the job to the server
