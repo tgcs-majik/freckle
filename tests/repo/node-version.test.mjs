@@ -221,7 +221,7 @@ const instructionsOf = (path) =>
     .filter(Boolean)
     .map(([, keyword, rest]) => ({ path, keyword: keyword.toUpperCase(), rest }))
 
-test('every Node image in a Dockerfile is the one pinned image for its role', () => {
+test('every image in a Dockerfile is pinned, a Node image to the one for its role', () => {
   // A Dockerfile may only take a Node image through these two build arguments
   const digest = '@sha256:[0-9a-f]{64}'
   const allowed = {
@@ -316,8 +316,11 @@ test('every Node image in a Dockerfile is the one pinned image for its role', ()
         const argument = reference.match(/^\$\{?(\w+)\}?$/)?.[1]
         if (isAllowed(argument) && defaults[argument]?.length > 0) continue
 
-        // Anything else must not be a Node image, whatever its arguments are given
-        if (expand(reference).some((image) => image === null || isNodeImage(image)))
+        // Anything else must not be a Node image, whatever its arguments are given. And it
+        // needs a digest: another image can be given the same tag at any time
+        const isPinned = (image) =>
+          image === 'scratch' || new RegExp(`${digest}$`).test(image)
+        if (expand(reference).some((image) => !isPinned(image) || isNodeImage(image)))
           problems.push(where(instruction))
       }
       if (stage) stages.add(stage.toLowerCase())

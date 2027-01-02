@@ -1,5 +1,7 @@
-FROM python:3.13-slim-bookworm AS build
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+ARG PYTHON_IMAGE=python:3.13-slim-bookworm@sha256:e7eb637a371cde6969075753238611dfda78dc9eeea4b5790708ebf4f1addee7
+
+FROM ${PYTHON_IMAGE} AS build
+COPY --from=ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f /uv /uvx /bin/
 
 
 # - Silence uv complaining about not being able to use hard links,
@@ -28,7 +30,7 @@ RUN --mount=type=cache,target=/root/.cache \
     --no-dev \
     --no-editable
 
-FROM python:3.13-slim-bookworm
+FROM ${PYTHON_IMAGE}
 
 #
 # Optional: add the application virtualenv to search path.
