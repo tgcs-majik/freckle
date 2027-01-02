@@ -50,7 +50,7 @@ import { useGeneralProjectPageUpdateTracking } from '~~/lib/projects/composables
 import { arraysEqual, isNonNullable } from '~~/lib/common/helpers/utils'
 import { getTargetObjectIds } from '~~/lib/object-sidebar/helpers'
 import { areVectorsLooselyEqual } from '~~/lib/viewer/helpers/three'
-import { SafeLocalStorage } from '@speckle/shared'
+import { ensureError, SafeLocalStorage } from '@speckle/shared'
 import {
   useCameraUtilities,
   useSectionBoxUtilities
@@ -58,6 +58,7 @@ import {
 import { setupDebugMode } from '~~/lib/viewer/composables/setup/dev'
 import { useEmbed } from '~/lib/viewer/composables/setup/embed'
 import { useMixpanel } from '~~/lib/core/composables/mp'
+import { ToastNotificationType, useGlobalToast } from '~~/lib/common/composables/toast'
 import { graphql } from '~/lib/common/generated/gql'
 import { useTreeManagement } from '~~/lib/viewer/composables/tree'
 import { useViewerSavedViewIntegration } from '~/lib/viewer/composables/savedViews/state'
@@ -100,6 +101,8 @@ function useViewerObjectAutoLoading() {
   const disableViewerCache =
     SafeLocalStorage.get('FE2_FORCE_DISABLE_VIEWER_CACHE') === 'true'
   const { effectiveAuthToken } = useAuthManager()
+  const { triggerNotification } = useGlobalToast()
+  const logger = useLogger()
   const getObjectUrl = useGetObjectUrl()
   const {
     projectId,
@@ -162,7 +165,18 @@ function useViewerObjectAutoLoading() {
         consolidateProgressInternal({ id, progress: 1 })
       })
 
-      return viewer.loadObject(loader, options?.zoomToObject)
+      try {
+        await viewer.loadObject(loader, options?.zoomToObject)
+      } catch (e) {
+        // Only this model is missing: the others still have to be loaded
+        logger.error({ err: e, objectId }, 'A model could not be loaded')
+        consolidateProgressInternal({ id: objectUrl, progress: 1 })
+        triggerNotification({
+          type: ToastNotificationType.Danger,
+          title: "Can't load a model",
+          description: ensureError(e).message
+        })
+      }
     }
   }
 
