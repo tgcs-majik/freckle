@@ -148,6 +148,7 @@ describe('the set-up of knex', () => {
     const compilesSql = (isDevOrTestEnv?: boolean) =>
       createKnexConfig({ ...args, isDevOrTestEnv }).compileSqlOnError
     expect(compilesSql(false)).toBe(false)
+    expect(compilesSql()).toBe(false)
     expect(compilesSql(true)).toBe(true)
   })
 

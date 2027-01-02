@@ -188,7 +188,7 @@ export const createKnexConfig = ({
       application_name: 'speckle_server'
     },
     // we wish to avoid leaking sql queries in the logs: https://knexjs.org/guide/#compilesqlonerror
-    compileSqlOnError: isDevOrTestEnv,
+    compileSqlOnError: !!isDevOrTestEnv,
     asyncStackTraces: shouldEnableAsyncStackTraces,
     pool: {
       min: 0,
