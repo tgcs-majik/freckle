@@ -163,7 +163,6 @@ export const dispatchStreamEventFactory =
       if (!wh.triggers.includes(event)) continue
 
       // Add webhook info (the key `webhook` will be replaced for each webhook configured, before serializing the payload and storing it)
-      wh.triggers = Object.keys(wh.triggers)
       delete wh.secret
 
       await createWebhookEvent({
