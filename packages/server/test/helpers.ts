@@ -1,3 +1,4 @@
+import { AsyncResource } from 'async_hooks'
 import crypto from 'crypto'
 import { get } from 'lodash-es'
 
@@ -122,3 +123,12 @@ export function haveErrors(res: unknown) {
   )
     throw new Error(`Expected errors, but got none`)
 }
+
+// made before any test runs, so that it knows nothing about them
+const beforeTheTests = new AsyncResource('before the tests')
+
+/**
+ * Runs something as if there was no request yet. Some tests start one and never leave it
+ */
+export const outsideOfRequests = <T>(run: () => T) =>
+  beforeTheTests.runInAsyncScope(run)

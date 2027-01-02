@@ -299,7 +299,13 @@ const initKnexPrometheusMetricsForRegionEvents = async (params: {
           sqlNumberBindings: data.bindings?.length || -1
         })
         .observe(durationSec)
-    metricQueryErrors.inc()
+    metricQueryErrors
+      .labels({
+        region,
+        sqlMethod: normalizeSqlMethod(data.method),
+        sqlNumberBindings: data.bindings?.length || -1
+      })
+      .inc()
 
     const reqCtx = getRequestContext()
 
@@ -344,7 +350,9 @@ const initKnexPrometheusMetricsForRegionEvents = async (params: {
     const durationMs = now - connectionAcquisitionStartTime[eventId]
     delete connectionAcquisitionStartTime[eventId]
     if (!isNaN(durationMs))
-      metricConnectionAcquisitionDuration.labels({ region }).observe(durationMs)
+      metricConnectionAcquisitionDuration
+        .labels({ region })
+        .observe(durationMs / TIME_MS.second)
 
     // successful acquisition is the start of usage, so record that start time
     let knexUid: string | undefined = undefined
@@ -369,7 +377,7 @@ const initKnexPrometheusMetricsForRegionEvents = async (params: {
     const now = performance.now()
     const durationMs = now - connectionAcquisitionStartTime[eventId]
     delete connectionAcquisitionStartTime[eventId]
-    metricConnectionPoolErrors.inc()
+    metricConnectionPoolErrors.labels({ region }).inc()
     params.logger.warn(
       {
         err,
@@ -389,7 +397,9 @@ const initKnexPrometheusMetricsForRegionEvents = async (params: {
     const now = performance.now()
     const durationMs = now - connectionInUseStartTime[knexUid]
     if (!isNaN(durationMs))
-      metricConnectionInUseDuration.labels({ region }).observe(durationMs)
+      metricConnectionInUseDuration
+        .labels({ region })
+        .observe(durationMs / TIME_MS.second)
     // params.logger.debug(
     //   {
     //     knexUid,
@@ -419,7 +429,9 @@ const initKnexPrometheusMetricsForRegionEvents = async (params: {
     if (!reapingStartTime) return
     const durationMs = performance.now() - reapingStartTime
     if (!isNaN(durationMs))
-      metricConnectionPoolReapingDuration.labels({ region }).observe(durationMs)
+      metricConnectionPoolReapingDuration
+        .labels({ region })
+        .observe(durationMs / TIME_MS.second)
     reapingStartTime = undefined
   })
 
