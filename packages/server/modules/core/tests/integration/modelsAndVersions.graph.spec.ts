@@ -430,7 +430,7 @@ describe('Models and versions of a project', () => {
       const { id, ...rest } = res.data!.modelMutations.create
       expect(rest).to.deep.equal({ name: 'new/model', description: 'text' })
 
-      const found = await getId('new/model')
+      const found = await getId('NEW/model')
       expect(found).to.not.haveGraphQLErrors()
       expect(found.data!.project.modelByName.id).to.equal(id)
       expect(await getId('other')).to.haveGraphQLErrors('Model not found')
@@ -440,7 +440,7 @@ describe('Models and versions of a project', () => {
     })
 
     it('a model is found by an old name that would not be allowed now', async () => {
-      const models = ['a/b', 'a\\b', 'A\\C'].map((name) => ({
+      const models = ['a/b', 'a\\b', 'Part', 'part', 'PART', 'İ'].map((name) => ({
         id: cryptoRandomString({ length: 10 }),
         streamId: project.id,
         authorId: owner.id,
@@ -643,6 +643,22 @@ describe('Models and versions of a project', () => {
             expect(await getVersion(id)).to.deep.equal(after)
           }
         })
+      })
+
+      it('moves to the model with the same name, not with a similar one', async () => {
+        const names = ['level-1', 'level_1', 'levels', 'level%']
+        for (const targetModelName of names) {
+          const input = {
+            projectId: project.id,
+            versionIds: [versionId],
+            targetModelName
+          }
+          const res = await apollo.execute(MoveProjectVersionsDocument, { input })
+          expect(res).to.not.haveGraphQLErrors()
+          expect(await getVersion(versionId)).to.deep.equal([
+            { model: targetModelName, message: text }
+          ])
+        }
       })
 
       it('moves to a model that exists, or to a new one', async () => {

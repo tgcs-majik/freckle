@@ -20,7 +20,10 @@ import { ResourceType } from '@/modules/core/graph/generated/graphql'
 import type { Optional } from '@/modules/shared/helpers/typeHelper'
 import { clamp, keyBy, reduce } from 'lodash-es'
 import crs from 'crypto-random-string'
-import { executeBatchedSelect } from '@/modules/shared/helpers/dbHelper'
+import {
+  escapeLikePattern,
+  executeBatchedSelect
+} from '@/modules/shared/helpers/dbHelper'
 import type { Knex } from 'knex'
 import { decodeCursor, encodeCursor } from '@/modules/shared/helpers/dbHelper'
 import { isNullOrUndefined, SpeckleViewer } from '@speckle/shared'
@@ -617,9 +620,11 @@ const getPaginatedProjectCommentsBaseQueryFactory =
         if (folderResources.length) {
           w1.orWhere((w2) => {
             w2.where(CommentLinks.col.resourceType, ResourceType.Commit).andWhere(
-              knex.raw('LOWER(??) ilike ANY(?)', [
+              knex.raw('LOWER(??) LIKE ANY(?)', [
                 Branches.col.name,
-                folderResources.map((r) => r.folderName.toLowerCase() + '%')
+                folderResources.map(
+                  (r) => escapeLikePattern(r.folderName.toLowerCase()) + '%'
+                )
               ])
             )
           })

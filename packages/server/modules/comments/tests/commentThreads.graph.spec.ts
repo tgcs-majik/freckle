@@ -203,6 +203,12 @@ describe('Comment threads', () => {
         archived: 0
       },
       {
+        what: 'are not those of a folder with a similar name',
+        filter: () => ({ resourceIdString: '$h_use' }),
+        names: [],
+        archived: 0
+      },
+      {
         what: 'can be those of an object',
         filter: () => ({ resourceIdString: newRoof.objectId }),
         names: ['object'],
