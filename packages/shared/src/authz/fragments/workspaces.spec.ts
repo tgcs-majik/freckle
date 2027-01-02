@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  ensureModelCanBeCreatedFragment,
+  ensureWorkspaceProjectCanBeCreatedFragment,
   ensureWorkspaceRoleAndSessionFragment,
   ensureWorkspacesEnabledFragment,
   ensureUserIsWorkspaceAdminFragment,
@@ -7,10 +9,15 @@ import {
 } from './workspaces.js'
 import cryptoRandomString from 'crypto-random-string'
 import {
+  AllAuthErrors,
+  PersonalProjectsLimitedError,
+  ProjectNotFoundError,
   ServerNoAccessError,
   ServerNoSessionError,
   ServerNotEnoughPermissionsError,
+  WorkspaceLimitsReachedError,
   WorkspaceNoAccessError,
+  WorkspaceNoEditorSeatError,
   WorkspaceNotEnoughPermissionsError,
   WorkspacePlanNoFeatureAccessError,
   WorkspaceReadOnlyError,
@@ -18,10 +25,12 @@ import {
   WorkspaceSsoSessionNoAccessError
 } from '../domain/authErrors.js'
 import { OverridesOf } from '../../tests/helpers/types.js'
+import { goneAfter } from '../../tests/helpers/utils.js'
 import { parseFeatureFlags } from '../../environment/index.js'
-import { Roles } from '../../core/constants.js'
+import { Roles, SeatTypes } from '../../core/constants.js'
 import {
   getEnvFake,
+  getProjectFake,
   getWorkspaceFake,
   getWorkspacePlanFake
 } from '../../tests/fakes.js'
@@ -420,4 +429,234 @@ describe('ensureCanUseWorkspacePlanFeatureFragment', () => {
       code: WorkspacePlanNoFeatureAccessError.code
     })
   })
+
+  it('fails if the plan is gone before the last check', async () => {
+    const result = await ensureCanUseWorkspacePlanFeatureFragment({
+      getEnv: getEnvFake({ FF_WORKSPACES_MODULE_ENABLED: true }),
+      getWorkspacePlan: goneAfter(1, getWorkspacePlanFake())
+    })({ workspaceId: 'workspace-id', feature: WorkspacePlanFeatures.DomainSecurity })
+    expect(result).toBeAuthErrorResult({ code: WorkspaceNoAccessError.code })
+  })
+})
+
+const limits = {
+  projectCount: 5,
+  modelCount: 5,
+  versionsHistory: null,
+  commentHistory: null
+}
+
+describe('ensureWorkspaceProjectCanBeCreatedFragment', () => {
+  type Overrides = OverridesOf<typeof ensureWorkspaceProjectCanBeCreatedFragment>
+  const canCreate = (
+    overrides?: Overrides,
+    args: { userId?: string } = { userId: 'user-id' }
+  ) =>
+    ensureWorkspaceProjectCanBeCreatedFragment({
+      getWorkspacePlan: getWorkspacePlanFake(),
+      getWorkspaceSeat: async () => SeatTypes.Editor,
+      getWorkspaceRole: async () => Roles.Workspace.Member,
+      getWorkspaceLimits: async () => limits,
+      getWorkspaceProjectCount: async () => 4,
+      ...overrides
+    })({ workspaceId: 'workspace-id', ...args })
+
+  it('lets a member with a seat make the last project', async () => {
+    expect(await canCreate()).toBeAuthOKResult()
+  })
+
+  it('has no limit if the plan has none', async () => {
+    const result = await canCreate({
+      getWorkspaceLimits: async () => ({ ...limits, projectCount: null }),
+      getWorkspaceProjectCount: async () => 1000
+    })
+    expect(result).toBeAuthOKResult()
+  })
+
+  it.each<{ why: string; overrides: Overrides; code: AllAuthErrors['code'] }>([
+    {
+      why: 'the limit is reached',
+      overrides: { getWorkspaceProjectCount: async () => 5 },
+      code: WorkspaceLimitsReachedError.code
+    },
+    {
+      why: 'the user is a guest',
+      overrides: { getWorkspaceRole: async () => Roles.Workspace.Guest },
+      code: WorkspaceNotEnoughPermissionsError.code
+    },
+    {
+      why: 'the user has no editor seat',
+      overrides: { getWorkspaceSeat: async () => SeatTypes.Viewer },
+      code: WorkspaceNoEditorSeatError.code
+    },
+    {
+      why: 'the workspace is read-only',
+      overrides: { getWorkspacePlan: getWorkspacePlanFake({ status: 'canceled' }) },
+      code: WorkspaceReadOnlyError.code
+    },
+    {
+      why: 'there is no plan',
+      overrides: { getWorkspacePlan: async () => null },
+      code: WorkspaceNoAccessError.code
+    },
+    {
+      why: 'the plan is gone before the last check',
+      overrides: { getWorkspacePlan: goneAfter(1, getWorkspacePlanFake()) },
+      code: WorkspaceNoAccessError.code
+    },
+    {
+      why: 'the limits are unknown',
+      overrides: { getWorkspaceLimits: async () => null },
+      code: WorkspaceNoAccessError.code
+    },
+    {
+      why: 'the number of projects is unknown',
+      overrides: { getWorkspaceProjectCount: async () => null },
+      code: WorkspaceNoAccessError.code
+    }
+  ])('fails if $why', async ({ overrides, code }) => {
+    expect(await canCreate(overrides)).toBeAuthErrorResult({ code })
+  })
+
+  it('looks only at the workspace if no user is given', async () => {
+    const noUser: Overrides = {
+      getWorkspaceRole: async () => null,
+      getWorkspaceSeat: async () => null
+    }
+    expect(await canCreate(noUser, {})).toBeAuthOKResult()
+    expect(
+      await canCreate({ ...noUser, getWorkspaceProjectCount: async () => 5 }, {})
+    ).toBeAuthErrorResult({ code: WorkspaceLimitsReachedError.code })
+  })
+})
+
+describe('ensureModelCanBeCreatedFragment', () => {
+  type Overrides = OverridesOf<typeof ensureModelCanBeCreatedFragment>
+  const canCreate = (
+    overrides?: Overrides,
+    args?: { userId?: string; addedModelCount?: number; workspaceId?: string }
+  ) =>
+    ensureModelCanBeCreatedFragment({
+      getEnv: getEnvFake({
+        FF_WORKSPACES_MODULE_ENABLED: true,
+        FF_PERSONAL_PROJECTS_LIMITS_ENABLED: true
+      }),
+      getProject: getProjectFake({ workspaceId: 'workspace-id' }),
+      // Only this workspace has a plan
+      getWorkspacePlan: async ({ workspaceId }) =>
+        workspaceId === 'workspace-id' ? await getWorkspacePlanFake()() : null,
+      getWorkspaceRole: async () => Roles.Workspace.Guest,
+      getWorkspaceLimits: async () => limits,
+      getWorkspaceModelCount: async () => 4,
+      ...overrides
+    })({ projectId: 'project-id', userId: 'user-id', ...args })
+
+  it('lets anybody in the workspace add the last model', async () => {
+    expect(await canCreate()).toBeAuthOKResult()
+  })
+
+  it('counts all models that are added together', async () => {
+    const getWorkspaceModelCount = async () => 3
+    expect(
+      await canCreate({ getWorkspaceModelCount }, { addedModelCount: 2 })
+    ).toBeAuthOKResult()
+    expect(
+      await canCreate({ getWorkspaceModelCount }, { addedModelCount: 3 })
+    ).toBeAuthErrorResult({
+      code: WorkspaceLimitsReachedError.code,
+      payload: { limit: 'modelCount' }
+    })
+  })
+
+  it('has no limit if the plan has none', async () => {
+    const result = await canCreate({
+      getWorkspaceLimits: async () => ({ ...limits, modelCount: null }),
+      getWorkspaceModelCount: async () => 1000
+    })
+    expect(result).toBeAuthOKResult()
+  })
+
+  it.each<{ why: string; overrides: Overrides; code: AllAuthErrors['code'] }>([
+    {
+      why: 'the limit is reached',
+      overrides: { getWorkspaceModelCount: async () => 5 },
+      code: WorkspaceLimitsReachedError.code
+    },
+    {
+      why: 'there is no such project',
+      overrides: { getProject: async () => null },
+      code: ProjectNotFoundError.code
+    },
+    {
+      why: 'the user is not in the workspace',
+      overrides: { getWorkspaceRole: async () => null },
+      code: WorkspaceNoAccessError.code
+    },
+    {
+      why: 'the workspace is read-only',
+      overrides: { getWorkspacePlan: getWorkspacePlanFake({ status: 'canceled' }) },
+      code: WorkspaceReadOnlyError.code
+    },
+    {
+      why: 'the plan is gone before the last check',
+      overrides: { getWorkspacePlan: goneAfter(1, getWorkspacePlanFake()) },
+      code: WorkspaceNoAccessError.code
+    },
+    {
+      why: 'the limits are unknown',
+      overrides: { getWorkspaceLimits: async () => null },
+      code: WorkspaceNoAccessError.code
+    },
+    {
+      why: 'the number of models is unknown',
+      overrides: { getWorkspaceModelCount: async () => null },
+      code: WorkspaceNoAccessError.code
+    }
+  ])('fails if $why', async ({ overrides, code }) => {
+    expect(await canCreate(overrides)).toBeAuthErrorResult({ code })
+  })
+
+  it('looks only at the workspace if no user is given', async () => {
+    const result = await canCreate(
+      { getWorkspaceRole: async () => null },
+      { userId: undefined }
+    )
+    expect(result).toBeAuthOKResult()
+  })
+
+  it.each([null, 'another-workspace-id'])(
+    'takes the workspace that a project from %s is about to move to',
+    async (workspaceId) => {
+      const getProject = getProjectFake({ workspaceId })
+      expect(
+        await canCreate({ getProject }, { workspaceId: 'workspace-id' })
+      ).toBeAuthOKResult()
+      expect(
+        await canCreate({ getProject }, { workspaceId: 'another-workspace-id' })
+      ).toBeAuthErrorResult({ code: WorkspaceNoAccessError.code })
+    }
+  )
+
+  it.each([
+    { where: 'outside a workspace', workspaceId: null, workspaces: true },
+    { where: 'without workspaces', workspaceId: 'workspace-id', workspaces: false }
+  ])(
+    'limits personal projects only if the server does ($where)',
+    async ({ workspaceId, workspaces }) => {
+      const getProject = getProjectFake({ workspaceId })
+      const withLimit = (limited: boolean) =>
+        canCreate({
+          getProject,
+          getEnv: getEnvFake({
+            FF_WORKSPACES_MODULE_ENABLED: workspaces,
+            FF_PERSONAL_PROJECTS_LIMITS_ENABLED: limited
+          })
+        })
+
+      expect(await withLimit(false)).toBeAuthOKResult()
+      expect(await withLimit(true)).toBeAuthErrorResult({
+        code: PersonalProjectsLimitedError.code
+      })
+    }
+  )
 })

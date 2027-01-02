@@ -3,9 +3,10 @@ import { OverridesOf } from '../../../tests/helpers/types.js'
 import { canUpdateProjectAllowPublicCommentsPolicy } from './canUpdateAllowPublicComments.js'
 import { parseFeatureFlags } from '../../../environment/index.js'
 import { Roles } from '../../../core/constants.js'
-import { ProjectNoAccessError } from '../../domain/authErrors.js'
+import { ProjectNoAccessError, ProjectNotFoundError } from '../../domain/authErrors.js'
 import { getProjectFake } from '../../../tests/fakes.js'
 import { ProjectVisibility } from '../../domain/projects/types.js'
+import { goneAfter } from '../../../tests/helpers/utils.js'
 
 describe('canUpdateProjectAllowPublicCommentsPolicy', () => {
   const buildSUT = (
@@ -73,5 +74,18 @@ describe('canUpdateProjectAllowPublicCommentsPolicy', () => {
     expect(result).toBeAuthErrorResult({
       code: ProjectNoAccessError.code
     })
+  })
+
+  it('fails if the project is deleted before the last check', async () => {
+    // The checks for the role and the workspace each find it, the one after them does not
+    const publicProject = getProjectFake({ visibility: ProjectVisibility.Public })
+    const sut = buildSUT({ getProject: goneAfter(2, publicProject) })
+
+    const result = await sut({
+      userId: 'user-id',
+      projectId: 'project-id'
+    })
+
+    expect(result).toBeAuthErrorResult({ code: ProjectNotFoundError.code })
   })
 })

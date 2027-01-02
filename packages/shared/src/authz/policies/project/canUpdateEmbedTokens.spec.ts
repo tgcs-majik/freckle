@@ -14,7 +14,11 @@ import {
   WorkspacePlanNoFeatureAccessError
 } from '../../domain/authErrors.js'
 import { OverridesOf } from '../../../tests/helpers/types.js'
-import { WorkspaceFeatureFlags } from '../../../workspaces/index.js'
+import {
+  WorkspaceFeatureFlags,
+  WorkspacePlan,
+  WorkspacePlans
+} from '../../../workspaces/index.js'
 
 const buildCanUpdateEmbedTokens = (
   overrides?: OverridesOf<typeof canUpdateEmbedTokensPolicy>
@@ -125,8 +129,33 @@ describe('canUpdateEmbedTokensArgs returns a function, that', () => {
       code: WorkspacePlanNoFeatureAccessError.code
     })
   })
-  it('allows action on paid workspace plans', async () => {
-    const result = await buildCanUpdateEmbedTokens()(canUpdateEmbedTokensArgs())
-    expect(result).toBeAuthOKResult()
+  it.each(Object.values(WorkspacePlans).filter((name) => name !== WorkspacePlans.Free))(
+    'allows action on the %s workspace plan',
+    async (name) => {
+      const result = await buildCanUpdateEmbedTokens({
+        getWorkspacePlan: getWorkspacePlanFake({ name } as Partial<WorkspacePlan>)
+      })(canUpdateEmbedTokensArgs())
+      expect(result).toBeAuthOKResult()
+    }
+  )
+
+  it('fails if the workspace has no plan', async () => {
+    const result = await buildCanUpdateEmbedTokens({
+      getWorkspacePlan: async () => null
+    })(canUpdateEmbedTokensArgs())
+
+    expect(result).toBeAuthErrorResult({
+      code: WorkspacePlanNoFeatureAccessError.code
+    })
+  })
+  it('requires user to be project owner, if project is not in a workspace', async () => {
+    const result = await buildCanUpdateEmbedTokens({
+      getProject: getProjectFake({ workspaceId: null }),
+      getProjectRole: async () => Roles.Stream.Contributor
+    })(canUpdateEmbedTokensArgs())
+
+    expect(result).toBeAuthErrorResult({
+      code: ProjectNotEnoughPermissionsError.code
+    })
   })
 })

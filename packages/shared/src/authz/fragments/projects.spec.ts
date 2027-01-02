@@ -209,6 +209,19 @@ describe('ensureMinimumProjectRoleFragment', () => {
         code: ProjectNotEnoughPermissionsError.code
       })
     })
+
+    it('fails for the workspace admin if only explicit roles count', async () => {
+      const sut = buildWorkspaceSUT({
+        getProjectRole: async () => null,
+        getWorkspaceRole: async () => Roles.Workspace.Admin
+      })
+      const args = { userId: 'userId', projectId: 'projectId' }
+
+      expect(await sut(args)).toBeAuthOKResult()
+      expect(await sut({ ...args, explicit: true })).toBeAuthErrorResult({
+        code: ProjectNoAccessError.code
+      })
+    })
   })
 })
 

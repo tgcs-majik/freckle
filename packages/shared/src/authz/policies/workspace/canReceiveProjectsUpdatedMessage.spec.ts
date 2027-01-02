@@ -6,6 +6,7 @@ import { Roles } from '../../../core/constants.js'
 import { TIME_MS } from '../../../core/index.js'
 import { parseFeatureFlags } from '../../../environment/index.js'
 import {
+  ProjectNoAccessError,
   ProjectNotEnoughPermissionsError,
   ServerNoSessionError,
   WorkspaceNoAccessError
@@ -153,5 +154,24 @@ describe('canReceiveWorkspaceProjectsUpdatedMessagePolicy', () => {
     expect(result).toBeAuthErrorResult({
       code: ProjectNotEnoughPermissionsError.code
     })
+  })
+
+  it('fails if the user is in the workspace, but cannot read the project', async () => {
+    const sut = buildSUT({
+      getProject: getProjectFake({
+        workspaceId: 'workspace-id',
+        visibility: ProjectVisibility.Private
+      }),
+      getProjectRole: async () => null,
+      getWorkspaceRole: async () => Roles.Workspace.Member
+    })
+
+    const result = await sut({
+      userId: 'user-id',
+      projectId: 'project-id',
+      workspaceId: 'workspace-id'
+    })
+
+    expect(result).toBeAuthErrorResult({ code: ProjectNoAccessError.code })
   })
 })

@@ -19,6 +19,7 @@ import {
   WorkspacesNotEnabledError
 } from '../../../domain/authErrors.js'
 import { canCreateSavedViewGroupTokenPolicy } from './canCreateSavedViewGroupToken.js'
+import { WorkspacePlan, WorkspacePlans } from '../../../../workspaces/index.js'
 
 describe('canCreateSavedViewGroupTokenPolicy', () => {
   const buildSUT = (
@@ -246,5 +247,44 @@ describe('canCreateSavedViewGroupTokenPolicy', () => {
         code: ProjectNotEnoughPermissionsError.code
       })
     })
+
+    const args = {
+      userId: 'user-id',
+      projectId: 'project-id',
+      savedViewGroupId: 'saved-group-id'
+    }
+
+    it.each(
+      Object.values(WorkspacePlans).filter((name) => name !== WorkspacePlans.Free)
+    )('works on the %s workspace plan', async (name) => {
+      const sut = buildWorkspacedSUT({
+        getWorkspacePlan: getWorkspacePlanFake({ name } as Partial<WorkspacePlan>)
+      })
+      expect(await sut(args)).toBeAuthOKResult()
+    })
+
+    it.each([
+      { role: Roles.Stream.Owner, code: undefined },
+      {
+        role: Roles.Stream.Contributor,
+        code: ProjectNotEnoughPermissionsError.code
+      }
+    ])(
+      'still asks for an owner if the project leaves the workspace meanwhile ($role)',
+      async ({ role, code }) => {
+        let workspaceId: string | null = 'workspace-id'
+        const result = await buildWorkspacedSUT({
+          getProject: async () => await getProjectFake({ workspaceId })(),
+          getProjectRole: async () => role,
+          getSavedViewGroup: async () => {
+            workspaceId = null
+            return await getSavedViewGroupFake({ authorId: 'user-id' })()
+          }
+        })(args)
+
+        if (code) expect(result).toBeAuthErrorResult({ code })
+        else expect(result).toBeAuthOKResult()
+      }
+    )
   })
 })

@@ -9,7 +9,7 @@ import {
 import { canCreateWorkspacePolicy } from './canCreateWorkspace.js'
 import { parseFeatureFlags } from '../../../environment/index.js'
 import cryptoRandomString from 'crypto-random-string'
-import { Roles } from '../../../core/constants.js'
+import { Roles, WorkspaceRoles } from '../../../core/constants.js'
 
 const createTestArgs = () => ({
   userId: cryptoRandomString({ length: 10 })
@@ -375,6 +375,24 @@ describe('canCreateWorkspacePolicy creates a function, that handles', () => {
       })({ userId })
 
       expect(result).toBeAuthOKResult()
+    })
+
+    it('does not guess what an unknown role may do', async () => {
+      const result = canCreateWorkspacePolicy({
+        getEnv: async () => parseFeatureFlags({ FF_WORKSPACES_MODULE_ENABLED: 'true' }),
+        getServerRole: async () => Roles.Server.User,
+        getUsersCurrentAndEligibleToBecomeAMemberWorkspaces: async () => [
+          {
+            id: 'workspace-id',
+            name: 'Exclusive Workspace',
+            slug: 'exclusive-workspace',
+            isExclusive: true,
+            role: 'workspace:new' as WorkspaceRoles
+          }
+        ]
+      })(createTestArgs())
+
+      await expect(result).rejects.toThrow('workspace:new')
     })
   })
 })
