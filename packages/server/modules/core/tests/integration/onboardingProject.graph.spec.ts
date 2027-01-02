@@ -54,7 +54,10 @@ describe('The first project of a user', () => {
 
   it('is empty on a server without an example', async () => {
     const project = await createFirst()
-    expect(project.role).to.equal(Roles.Stream.Owner)
+    expect(project).to.deep.include({
+      name: "Ada's First Project",
+      role: Roles.Stream.Owner
+    })
     const { models, commentThreads, ...rest } = await read(project.id, newcomer)
     expect(rest.name).to.equal("Ada's First Project")
     expect(rest.description).to.contain('Welcome to Speckle!')
@@ -162,6 +165,7 @@ describe('The first project of a user', () => {
       const project = await createFirst()
       expect(project.id).to.not.equal(example.id)
       expect(project).to.deep.include({
+        name: "Ada's First Project",
         visibility: ProjectVisibility.Private,
         role: Roles.Stream.Owner
       })
