@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest'
+import { UncoveredError } from '../../core/helpers/error.js'
 import {
   doesPlanIncludeUnlimitedProjectsAddon,
+  isPaidPlan,
   isSelfServeAvailablePlan,
-  WorkspacePlans
+  isWorkspacePlanStatusReadOnly,
+  PaidWorkspacePlans,
+  WorkspacePlans,
+  WorkspacePlanStatuses
 } from './plans.js'
 
 describe('plan helpers', () => {
@@ -52,5 +57,30 @@ describe('plan helpers', () => {
         expect(result).toStrictEqual(isNew)
       }
     )
+  })
+
+  describe('isPaidPlan', () => {
+    it('is true for the plans that are paid on the server itself', () => {
+      const paid = Object.values(WorkspacePlans).filter(isPaidPlan)
+      expect(paid.sort()).toEqual(Object.values(PaidWorkspacePlans).sort())
+    })
+  })
+
+  describe('isWorkspacePlanStatusReadOnly', () => {
+    it('is true only for a canceled plan', () => {
+      const readOnly = Object.values(WorkspacePlanStatuses).filter(
+        isWorkspacePlanStatusReadOnly
+      )
+      expect(readOnly).toEqual(['canceled'])
+    })
+  })
+
+  it.each([
+    doesPlanIncludeUnlimitedProjectsAddon,
+    isSelfServeAvailablePlan,
+    isPaidPlan,
+    isWorkspacePlanStatusReadOnly
+  ])('%o refuses a value that it does not know', (helper) => {
+    expect(() => helper('unknown' as never)).toThrow(UncoveredError)
   })
 })

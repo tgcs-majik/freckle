@@ -27,7 +27,13 @@ const MID_STRING_URL_RGX = /https?:\/\/\S+/gi
  */
 export function isDocEmpty(doc: JSONContent | null | undefined): boolean {
   if (!doc) return true
-  return trim(documentToBasicString(doc, 1)).length < 1
+  const unread = [doc]
+  for (let node = unread.pop(); node; node = unread.pop()) {
+    const { content, ...own } = node
+    if (trim(documentToBasicString(own))) return false
+    for (const child of content ?? []) unread.push(child)
+  }
+  return true
 }
 
 /**
@@ -77,7 +83,7 @@ export function convertBasicStringToDocument(text: string) {
   const textNodes = []
   for (const textPart of splitTexts) {
     // Build text node, if text part not empty
-    if (trim(textPart)) {
+    if (textPart) {
       textNodes.push({
         type: 'text',
         text: textPart

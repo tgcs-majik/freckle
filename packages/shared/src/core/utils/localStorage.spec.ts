@@ -46,6 +46,10 @@ describe('SafeLocalStorage', () => {
     expect(storage.get('key')).toBe('value')
     storage.remove('key')
     expect(storage.get('key')).toBeNull()
+
+    // Like the storage of a browser
+    storage.set('key', '')
+    expect(storage.get('key')).toBe('')
   })
 
   it('uses the localStorage of a browser', async () => {

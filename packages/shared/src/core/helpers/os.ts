@@ -41,17 +41,14 @@ function resolveOsFromUserAgent(): Nullable<OperatingSystem> {
   }
 
   const userAgent = globalThis.navigator.userAgent
+  // Android also names Linux, and an iPhone also names the Mac, so these come first
+  if (userAgent.includes('Android')) return OperatingSystem.Android
+  if (['iPhone', 'iPad', 'iPod'].some((device) => userAgent.includes(device)))
+    return OperatingSystem.iOS
   if (userAgent.includes('X11') || userAgent.includes('Linux'))
     return OperatingSystem.Linux
   if (userAgent.includes('Win')) return OperatingSystem.Windows
   if (userAgent.includes('Mac')) return OperatingSystem.Mac
-  if (userAgent.includes('Android')) return OperatingSystem.Android
-  if (
-    userAgent.includes('iPhone') ||
-    userAgent.includes('iPad') ||
-    userAgent.includes('iPhone')
-  )
-    return OperatingSystem.iOS
   return OperatingSystem.Other
 }
 

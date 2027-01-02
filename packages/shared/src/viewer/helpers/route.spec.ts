@@ -1,10 +1,15 @@
 import { describe, expect, it } from 'vitest'
 import {
   createGetParamFromResources,
+  isAllModelsResource,
+  isModelFolderResource,
+  isModelResource,
+  isObjectResource,
   parseResourceFromString,
   parseUrlParameters,
   resourceBuilder
 } from './route.js'
+import type { ViewerResource } from './route.js'
 
 describe('Viewer Route Helpers', () => {
   describe('parseResourceFromString', () => {
@@ -349,5 +354,59 @@ describe('Viewer Route Helpers', () => {
         ].sort()
       )
     })
+
+    it('reads IDs from text, in small letters', () => {
+      const ids = (text: string | string[]) =>
+        resourceBuilder().addFromString(text).toString()
+      expect(ids('ABC,def')).toBe('abc,def')
+      expect(ids(['ABC', 'def,$Folder'])).toBe('$folder,abc,def')
+    })
+
+    it('compares the resources, not the way they are written', () => {
+      const builder = resourceBuilder().addModel('def', 'v1').addModel('abc')
+      expect(builder.isEqualTo('def@v1,abc')).toBe(true)
+      expect(builder.isEqualTo(['abc', 'def@v1'])).toBe(true)
+      expect(builder.isEqualTo('abc,def@v2')).toBe(false)
+      expect(builder.isEqualTo('abc')).toBe(false)
+    })
+
+    it('can be read in each of the usual ways', () => {
+      const builder = resourceBuilder().addResources('def,abc')
+      const ids = ['abc', 'def']
+      const seen: string[] = []
+      expect(builder.forEach((r) => seen.push(r.toString()))).toBe(builder)
+      expect(seen).toEqual(ids)
+      expect([...builder].map(String)).toEqual(ids)
+      expect(builder.map(String)).toEqual(ids)
+      expect(builder.toResourceIds()).toEqual(ids)
+    })
+
+    it('adds another version of a model only if an exact match is asked for', () => {
+      const builder = resourceBuilder().addModel('abc', 'v1')
+      expect(builder.clone().addNew('abc@v2').toString()).toBe('abc@v1')
+      expect(
+        builder.clone().addNew('abc@v2', { requireExactMatch: true }).toString()
+      ).toBe('abc@v1,abc@v2')
+      expect(
+        builder.clone().addNew('abc@v1', { requireExactMatch: true }).toString()
+      ).toBe('abc@v1')
+    })
+  })
+
+  it('tells the kinds of resources apart', () => {
+    const ids = ['all', 'model', 'model@version', '$folder', 'a'.repeat(32)]
+    const idsOf = (isKind: (r: ViewerResource) => boolean) =>
+      ids.filter((id) => isKind(parseResourceFromString(id)))
+
+    expect(idsOf(isAllModelsResource)).toEqual(['all'])
+    expect(idsOf(isModelResource)).toEqual(['model', 'model@version'])
+    expect(idsOf(isModelFolderResource)).toEqual(['$folder'])
+    expect(idsOf(isObjectResource)).toEqual(['a'.repeat(32)])
+  })
+
+  it('writes a version into JSON as its ID', () => {
+    expect(JSON.stringify([parseResourceFromString('Model@Version')])).toBe(
+      '["model@version"]'
+    )
   })
 })
