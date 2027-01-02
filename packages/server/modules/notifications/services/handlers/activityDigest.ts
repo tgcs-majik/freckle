@@ -187,14 +187,10 @@ export const mostActiveComment: TopicDigesterFunction = (
   )
   if (!replyActions.length) return null
 
-  const parentCommentGroups = groupBy(replyActions, (a) => {
-    const info = a.info as { input: { parentComment: string } }
-    return info.input.parentComment
-  })
-
-  const replies = Object.entries(parentCommentGroups).reduce((currentLongest, curr) =>
-    curr[1].length > currentLongest[1].length ? curr : currentLongest
-  )[1]
+  // The resource of a reply is the comment that it belongs to
+  const replies = Object.values(groupBy(replyActions, (a) => a.resourceId)).reduce(
+    (longest, current) => (current.length > longest.length ? current : longest)
+  )
 
   const streamActivity = activitySummary.streamActivities.find(
     (a) => a.stream?.id === replies[0].streamId

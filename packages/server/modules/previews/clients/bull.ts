@@ -1,20 +1,14 @@
-import type {
-  ActiveEventCallback,
-  ErrorEventCallback,
-  FailedEventCallback,
-  Queue
-} from 'bull'
-import type { EventEmitter } from 'stream'
+import type { ErrorEventCallback, Job, JobId, Queue } from 'bull'
 import { initializeQueue } from '@speckle/shared/queue'
 import type { JobPayload, PreviewResultPayload } from '@speckle/shared/workers/previews'
 import {
   DelayBetweenPreviewRetriesMinutes,
   NumberOfPreviewRetries
 } from '@/modules/previews/domain/consts'
-import { TIME, TIME_MS } from '@speckle/shared'
+import { ensureError, TIME, TIME_MS } from '@speckle/shared'
 import { getPreviewServiceTimeoutMilliseconds } from '@/modules/shared/helpers/envHelper'
 
-interface QueueEventEmitter extends EventEmitter {}
+type RequestHandler = (job: Job<JobPayload>, reason?: string) => Promise<void> | void
 
 const defaultJobOptions = {
   attempts: NumberOfPreviewRetries,
@@ -38,30 +32,42 @@ const defaultJobOptions = {
   }
 }
 
-export const addRequestQueueListeners = (params: {
-  requestQueue: QueueEventEmitter
+/**
+ * The jobs run in the preview service. Only the events with "global:" tell about jobs of
+ * other processes, and they only have the ID of the job
+ */
+const addRequestQueueListeners = (params: {
+  requestQueue: Queue<JobPayload>
+  responseQueueName: string
   requestErrorHandler: ErrorEventCallback
-  requestFailedHandler: FailedEventCallback
-  requestActiveHandler: ActiveEventCallback
+  requestFailedHandler: RequestHandler
+  requestActiveHandler: RequestHandler
 }) => {
   const {
     requestQueue,
+    responseQueueName,
     requestErrorHandler,
     requestFailedHandler,
     requestActiveHandler
   } = params
 
+  const withJob =
+    (handler: RequestHandler) =>
+    async (...[id, reason]: [id: JobId, reason?: string]) => {
+      try {
+        const job = await requestQueue.getJob(id)
+        // Servers can share the queue, but each has its own queue for the responses
+        if (job?.data.responseQueue === responseQueueName) await handler(job, reason)
+      } catch (e) {
+        requestErrorHandler(ensureError(e))
+      }
+    }
+
   // The error event is triggered when an error in the Redis backend is thrown.
-  requestQueue.removeListener('error', requestErrorHandler)
   requestQueue.on('error', requestErrorHandler)
-
-  // The failed event is triggered when a job fails by throwing an exception during execution.
-  // https://api.docs.bullmq.io/interfaces/v5.QueueEventsListener.html#failed
-  requestQueue.removeListener('failed', requestFailedHandler)
-  requestQueue.on('failed', requestFailedHandler)
-
-  requestQueue.removeListener('active', requestActiveHandler)
-  requestQueue.on('active', requestActiveHandler)
+  // The failed event is triggered when a job failed and will not be tried again
+  requestQueue.on('global:failed', withJob(requestFailedHandler))
+  requestQueue.on('global:active', withJob(requestActiveHandler))
 }
 
 export const createRequestAndResponseQueues = async (params: {
@@ -69,8 +75,8 @@ export const createRequestAndResponseQueues = async (params: {
   requestQueueName: string
   responseQueueName: string
   requestErrorHandler: ErrorEventCallback
-  requestFailedHandler: FailedEventCallback
-  requestActiveHandler: ActiveEventCallback
+  requestFailedHandler: RequestHandler
+  requestActiveHandler: RequestHandler
 }): Promise<{
   requestQueue: Queue<JobPayload>
   responseQueue: Queue<PreviewResultPayload>
@@ -94,6 +100,7 @@ export const createRequestAndResponseQueues = async (params: {
 
   addRequestQueueListeners({
     requestQueue: previewRequestQueue,
+    responseQueueName,
     requestErrorHandler,
     requestFailedHandler,
     requestActiveHandler

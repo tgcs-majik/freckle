@@ -28,7 +28,8 @@ export async function makeOgImage(
   const panelWidth = imgWidth - 2 * panelPadding
   const panelHeight = 80
 
-  let title = '/ ' + streamName
+  // SVG does not allow control characters
+  let title = '/ ' + streamName.replace(/\p{Cc}/gu, ' ')
   const maxTitleSize = 750
   if (pixelWidth(title, { font: 'open sans', size: 48 }) > maxTitleSize) {
     while (pixelWidth(title, { font: 'open sans', size: 48 }) > maxTitleSize) {

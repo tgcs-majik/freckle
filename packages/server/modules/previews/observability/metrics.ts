@@ -64,26 +64,24 @@ export const initializeMetrics = (params: {
   const waitingHandler = () => {
     previewJobsRequestWaitingCounter.inc()
   }
-  previewRequestQueue.removeListener('waiting', waitingHandler)
-  previewRequestQueue.on('waiting', waitingHandler)
+  // The jobs run in another process, so only the global events tell about all of them.
+  // Like the gauges, every server counts all jobs of the queue
+  previewRequestQueue.on('global:waiting', waitingHandler)
 
   const completedHandler = () => {
     previewJobsRequestCompletedCounter.inc()
   }
-  previewRequestQueue.removeListener('completed', completedHandler)
-  previewRequestQueue.on('completed', completedHandler)
+  previewRequestQueue.on('global:completed', completedHandler)
 
   const activeHandler = () => {
     previewJobsRequestActiveCounter.inc()
   }
-  previewRequestQueue.removeListener('active', activeHandler)
-  previewRequestQueue.on('active', activeHandler)
+  previewRequestQueue.on('global:active', activeHandler)
 
   const failedHandler = () => {
     previewJobsRequestFailedCounter.inc()
   }
-  previewRequestQueue.removeListener('failed', failedHandler)
-  previewRequestQueue.on('failed', failedHandler)
+  previewRequestQueue.on('global:failed', failedHandler)
 
   // ======= Response Queue =======
   registers.forEach((r) =>

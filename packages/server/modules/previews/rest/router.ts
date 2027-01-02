@@ -1,3 +1,4 @@
+import type { Response } from 'express'
 import { Router } from 'express'
 import cors from 'cors'
 
@@ -25,7 +26,6 @@ import {
   getStreamCollaboratorsFactory,
   getStreamFactory
 } from '@/modules/core/repositories/streams'
-import { getPaginatedBranchCommitsItemsByNameFactory } from '@/modules/core/services/commit/retrieval'
 import { getStreamBranchByNameFactory } from '@/modules/core/repositories/branches'
 import { getFormattedObjectFactory } from '@/modules/core/repositories/objects'
 import { getProjectDbClient } from '@/modules/multiregion/utils/dbSelector'
@@ -45,6 +45,7 @@ import {
 import { requestObjectPreviewFactory } from '@/modules/previews/queues/previews'
 import type { Queue } from 'bull'
 import type { Knex } from 'knex'
+import type { Optional } from '@speckle/shared'
 import { fileURLToPath } from 'url'
 import { allowCrossOriginResourceAccessMiddelware } from '@/modules/shared/middleware/security'
 
@@ -87,6 +88,13 @@ const buildCreateObjectPreviewFunction = ({
   })
 }
 
+const checkStreamPermissions = checkStreamPermissionsFactory({
+  validateScopes,
+  authorizeResolver,
+  // getting the stream from the main DB, cause it needs to join on roles
+  getStream: getStreamFactory({ db })
+})
+
 export const previewRouterFactory = ({
   previewRequestQueue,
   responseQueueName
@@ -96,255 +104,81 @@ export const previewRouterFactory = ({
 }): Router => {
   const app = Router()
 
-  app.options(
-    '/preview/:streamId/:angle?',
-    cors(),
-    allowCrossOriginResourceAccessMiddelware()
-  )
-  app.get(
-    '/preview/:streamId/:angle?',
-    cors(),
-    allowCrossOriginResourceAccessMiddelware(),
-    async (req, res) => {
-      const projectDb = await getProjectDbClient({ projectId: req.params.streamId })
-      const checkStreamPermissions = checkStreamPermissionsFactory({
-        validateScopes,
-        authorizeResolver,
-        // getting the stream from the main DB, cause it needs to join on roles
-        getStream: getStreamFactory({ db })
-      })
+  const addRoute = (
+    path: string,
+    findObjectId: (
+      params: Record<string, string>,
+      projectDb: Knex
+    ) => Promise<Optional<string>>,
+    refuse = (res: Response, httpErrorCode: number) =>
+      res.sendFile(httpErrorImage(httpErrorCode))
+  ) => {
+    const middlewares = [cors(), allowCrossOriginResourceAccessMiddelware()]
+    app.options(path, ...middlewares)
+    app.get(path, ...middlewares, async (req, res) => {
       const { hasPermissions, httpErrorCode } = await checkStreamPermissions(req)
-      if (!hasPermissions) {
-        // return res.status( httpErrorCode ).end()
-        return res.sendFile(await httpErrorImage(httpErrorCode))
-      }
+      if (!hasPermissions) return refuse(res, httpErrorCode)
 
-      const getCommitsByStreamId = legacyGetPaginatedStreamCommitsPageFactory({
+      const { streamId, angle } = req.params
+      const projectDb = await getProjectDbClient({ projectId: streamId })
+      const objectId = await findObjectId(req.params, projectDb)
+      if (!objectId) return res.sendFile(noPreviewImage())
+
+      const sendObjectPreview = sendObjectPreviewFactory({
+        // getting the stream from the projectDb here, to handle preview data properly
+        getStream: getStreamFactory({ db: projectDb }),
+        getObjectPreviewBufferOrFilepath: getObjectPreviewBufferOrFilepathFactory({
+          logger: req.log,
+          getObject: getFormattedObjectFactory({ db: projectDb }),
+          getObjectPreviewInfo: getObjectPreviewInfoFactory({ db: projectDb }),
+          createObjectPreview: buildCreateObjectPreviewFunction({
+            projectDb,
+            previewRequestQueue,
+            responseQueueName
+          }),
+          getPreviewImage: getPreviewImageFactory({ db: projectDb })
+        }),
+        makeOgImage
+      })
+      return await sendObjectPreview(req, res, streamId, objectId, angle)
+    })
+  }
+
+  addRoute('/preview/:streamId/:angle?', async ({ streamId }, projectDb) => {
+    const { commits } = await legacyGetPaginatedStreamCommitsPageFactory({
+      db: projectDb
+    })({ streamId, limit: 1, ignoreGlobalsBranch: true, cursor: undefined })
+    return commits[0]?.referencedObject
+  })
+
+  addRoute(
+    '/preview/:streamId/branches/:branchName/:angle?',
+    async ({ streamId, branchName }, projectDb) => {
+      const branch = await getStreamBranchByNameFactory({ db: projectDb })(
+        streamId,
+        branchName
+      )
+      if (!branch) return undefined
+      const { commits } = await getPaginatedBranchCommitsItemsFactory({
         db: projectDb
-      })
-
-      const { commits } = await getCommitsByStreamId({
-        streamId: req.params.streamId,
-        limit: 1,
-        ignoreGlobalsBranch: true,
-        cursor: undefined
-      })
-      if (!commits || commits.length === 0) {
-        return res.sendFile(await noPreviewImage())
-      }
-      const lastCommit = commits[0]
-      const getObjectPreviewBufferOrFilepath = getObjectPreviewBufferOrFilepathFactory({
-        logger: req.log,
-        getObject: getFormattedObjectFactory({ db: projectDb }),
-        getObjectPreviewInfo: getObjectPreviewInfoFactory({ db: projectDb }),
-        createObjectPreview: buildCreateObjectPreviewFunction({
-          projectDb,
-          previewRequestQueue,
-          responseQueueName
-        }),
-        getPreviewImage: getPreviewImageFactory({ db: projectDb })
-      })
-
-      const sendObjectPreview = sendObjectPreviewFactory({
-        // getting the stream from the projectDb here, to handle preview data properly
-        getStream: getStreamFactory({ db: projectDb }),
-        getObjectPreviewBufferOrFilepath,
-        makeOgImage
-      })
-
-      return sendObjectPreview(
-        req,
-        res,
-        req.params.streamId,
-        lastCommit.referencedObject,
-        req.params.angle
-      )
+      })({ branchId: branch.id, limit: 1, cursor: undefined })
+      return commits[0]?.referencedObject
     }
   )
 
-  app.options(
-    '/preview/:streamId/branches/:branchName/:angle?',
-    cors(),
-    allowCrossOriginResourceAccessMiddelware()
-  )
-  app.get(
-    '/preview/:streamId/branches/:branchName/:angle?',
-    cors(),
-    allowCrossOriginResourceAccessMiddelware(),
-    async (req, res) => {
-      const checkStreamPermissions = checkStreamPermissionsFactory({
-        validateScopes,
-        authorizeResolver,
-        // getting the stream from the main DB, cause it needs to join on roles
-        getStream: getStreamFactory({ db })
-      })
-      const { hasPermissions, httpErrorCode } = await checkStreamPermissions(req)
-      if (!hasPermissions) {
-        // return res.status( httpErrorCode ).end()
-        return res.sendFile(await httpErrorImage(httpErrorCode))
-      }
-
-      const projectDb = await getProjectDbClient({ projectId: req.params.streamId })
-
-      let commitsObj
-      try {
-        const getCommitsByBranchName = getPaginatedBranchCommitsItemsByNameFactory({
-          getStreamBranchByName: getStreamBranchByNameFactory({ db: projectDb }),
-          getPaginatedBranchCommitsItems: getPaginatedBranchCommitsItemsFactory({
-            db: projectDb
-          })
-        })
-        commitsObj = await getCommitsByBranchName({
-          streamId: req.params.streamId,
-          branchName: req.params.branchName,
-          limit: 1,
-          cursor: undefined
-        })
-      } catch {
-        commitsObj = {}
-      }
-      const { commits } = commitsObj
-      if (!commits || commits.length === 0) {
-        return res.sendFile(await noPreviewImage())
-      }
-      const lastCommit = commits[0]
-
-      const getObjectPreviewBufferOrFilepath = getObjectPreviewBufferOrFilepathFactory({
-        logger: req.log,
-        getObject: getFormattedObjectFactory({ db: projectDb }),
-        getObjectPreviewInfo: getObjectPreviewInfoFactory({ db: projectDb }),
-        createObjectPreview: buildCreateObjectPreviewFunction({
-          projectDb,
-          previewRequestQueue,
-          responseQueueName
-        }),
-        getPreviewImage: getPreviewImageFactory({ db: projectDb })
-      })
-
-      const sendObjectPreview = sendObjectPreviewFactory({
-        // getting the stream from the projectDb here, to handle preview data properly
-        getStream: getStreamFactory({ db: projectDb }),
-        getObjectPreviewBufferOrFilepath,
-        makeOgImage
-      })
-
-      return sendObjectPreview(
-        req,
-        res,
-        req.params.streamId,
-        lastCommit.referencedObject,
-        req.params.angle
-      )
-    }
-  )
-
-  app.options(
+  addRoute(
     '/preview/:streamId/commits/:commitId/:angle?',
-    cors(),
-    allowCrossOriginResourceAccessMiddelware()
-  )
-  app.get(
-    '/preview/:streamId/commits/:commitId/:angle?',
-    cors(),
-    allowCrossOriginResourceAccessMiddelware(),
-    async (req, res) => {
-      const checkStreamPermissions = checkStreamPermissionsFactory({
-        validateScopes,
-        authorizeResolver,
-        // getting the stream from the main DB, cause it needs to join on roles
-        getStream: getStreamFactory({ db })
-      })
-      const { hasPermissions, httpErrorCode } = await checkStreamPermissions(req)
-      if (!hasPermissions) {
-        // return res.status( httpErrorCode ).end()
-        return res.sendFile(await httpErrorImage(httpErrorCode))
-      }
-
-      const projectDb = await getProjectDbClient({ projectId: req.params.streamId })
-
-      const getCommit = getCommitFactory({ db: projectDb })
-      const commit = await getCommit(req.params.commitId, {
-        streamId: req.params.streamId
-      })
-      if (!commit) return res.sendFile(await noPreviewImage())
-
-      const getObjectPreviewBufferOrFilepath = getObjectPreviewBufferOrFilepathFactory({
-        logger: req.log,
-        getObject: getFormattedObjectFactory({ db: projectDb }),
-        getObjectPreviewInfo: getObjectPreviewInfoFactory({ db: projectDb }),
-        createObjectPreview: buildCreateObjectPreviewFunction({
-          projectDb,
-          previewRequestQueue,
-          responseQueueName
-        }),
-        getPreviewImage: getPreviewImageFactory({ db: projectDb })
-      })
-
-      const sendObjectPreview = sendObjectPreviewFactory({
-        // getting the stream from the projectDb here, to handle preview data properly
-        getStream: getStreamFactory({ db: projectDb }),
-        getObjectPreviewBufferOrFilepath,
-        makeOgImage
-      })
-      return sendObjectPreview(
-        req,
-        res,
-        req.params.streamId,
-        commit.referencedObject,
-        req.params.angle
-      )
+    async ({ streamId, commitId }, projectDb) => {
+      const commit = await getCommitFactory({ db: projectDb })(commitId, { streamId })
+      return commit?.referencedObject
     }
   )
 
-  app.options(
+  addRoute(
     '/preview/:streamId/objects/:objectId/:angle?',
-    cors(),
-    allowCrossOriginResourceAccessMiddelware()
+    async ({ objectId }) => objectId,
+    (res) => res.status(403).end()
   )
-  app.get(
-    '/preview/:streamId/objects/:objectId/:angle?',
-    cors(),
-    allowCrossOriginResourceAccessMiddelware(),
-    async (req, res) => {
-      const checkStreamPermissions = checkStreamPermissionsFactory({
-        validateScopes,
-        authorizeResolver,
-        // getting the stream from the main DB, cause it needs to join on roles
-        getStream: getStreamFactory({ db })
-      })
-      const { hasPermissions } = await checkStreamPermissions(req)
-      if (!hasPermissions) {
-        return res.status(403).end()
-      }
-      const projectDb = await getProjectDbClient({ projectId: req.params.streamId })
 
-      const getObjectPreviewBufferOrFilepath = getObjectPreviewBufferOrFilepathFactory({
-        logger: req.log,
-        getObject: getFormattedObjectFactory({ db: projectDb }),
-        getObjectPreviewInfo: getObjectPreviewInfoFactory({ db: projectDb }),
-        createObjectPreview: buildCreateObjectPreviewFunction({
-          projectDb,
-          previewRequestQueue,
-          responseQueueName
-        }),
-        getPreviewImage: getPreviewImageFactory({ db: projectDb })
-      })
-
-      const sendObjectPreview = sendObjectPreviewFactory({
-        // getting the stream from the projectDb here, to handle preview data properly
-        getStream: getStreamFactory({ db: projectDb }),
-        getObjectPreviewBufferOrFilepath,
-        makeOgImage
-      })
-
-      return sendObjectPreview(
-        req,
-        res,
-        req.params.streamId,
-        req.params.objectId,
-        req.params.angle
-      )
-    }
-  )
   return app
 }

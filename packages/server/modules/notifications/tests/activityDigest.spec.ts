@@ -103,15 +103,15 @@ describe('Activity digest notifications @notifications', () => {
     const createActivity = (
       actionType: AllStreamActivityTypes = StreamActionTypes.Stream.Create,
       streamId = 'stream',
-      info = {}
+      resourceId = 'stream'
     ) => ({
       streamId,
       time: new Date(),
       resourceType: StreamResourceTypes.Stream,
-      resourceId: 'stream',
+      resourceId,
       actionType,
       userId: 'me',
-      info,
+      info: {},
       message: 'let there be light'
     })
     const createBasicActivity = (
@@ -282,19 +282,28 @@ describe('Activity digest notifications @notifications', () => {
           streamActivities: [
             createBasicActivity('not so active', [
               createActivity(StreamActionTypes.Comment.Create),
-              createActivity(StreamActionTypes.Comment.Reply, 'not so active', {
-                input: { parentComment: 'another one' }
-              })
+              createActivity(
+                StreamActionTypes.Comment.Reply,
+                'not so active',
+                'another one'
+              )
             ]),
             createBasicActivity(mostActiveName, [
               createActivity(),
               createActivity(StreamActionTypes.Comment.Create),
-              createActivity(StreamActionTypes.Comment.Reply, mostActiveName, {
-                input: { parentComment }
-              }),
-              createActivity(StreamActionTypes.Comment.Reply, mostActiveName, {
-                input: { parentComment }
-              })
+              createActivity(
+                StreamActionTypes.Comment.Reply,
+                mostActiveName,
+                parentComment
+              ),
+              createActivity(
+                StreamActionTypes.Comment.Reply,
+                mostActiveName,
+                parentComment
+              )
+            ]),
+            createBasicActivity('also quiet', [
+              createActivity(StreamActionTypes.Comment.Reply, 'also quiet', 'last one')
             ])
           ]
         }
@@ -307,6 +316,22 @@ describe('Activity digest notifications @notifications', () => {
         expect(digestTopic?.html).to.contain(alsoExpected)
         expect(digestTopic?.text).to.contain(alsoExpected)
       })
+    })
+
+    it('says nothing about streams that were deleted', () => {
+      const replied = {
+        ...createBasicActivity('gone', [
+          createActivity(StreamActionTypes.Comment.Reply, 'gone')
+        ]),
+        stream: null
+      }
+      const streamActivities = [createBasicActivity(), createBasicActivity(), replied]
+      const summary: ActivitySummary = { user, streamActivities }
+      expect(mostActiveComment(summary, serverInfo)).to.equal(null)
+
+      const topic = digestActiveStreams(summary, serverInfo)
+      expect(topic!.text.match(/\/streams\//g)).to.have.length(1)
+      expect(topic!.text).to.not.include('gone')
     })
 
     describe('Digest comment mention summary', () => {

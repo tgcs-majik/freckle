@@ -6,7 +6,9 @@ import {
 import { truncateTables } from '@/test/hooks'
 import { expect } from 'chai'
 import crs from 'crypto-random-string'
+import * as webhooksModule from '@/modules/webhooks'
 import { cleanOrphanedWebhookConfigsFactory } from '@/modules/webhooks/repositories/cleanup'
+import { runScheduledTasks } from '@/test/cronHelper'
 import { createTestUser } from '@/test/authHelper'
 import { createTestStream } from '@/test/speckle-helpers/streamHelper'
 
@@ -85,5 +87,24 @@ describe('Webhooks cleanup @webhooks', () => {
     expect(await countWebhooks()).to.equal(2)
     await cleanOrphanedWebhookConfigs()
     expect(await countWebhooks()).to.equal(1)
+  })
+
+  it('Runs on a schedule', async () => {
+    await WebhooksConfig().insert({
+      id: randomId(),
+      streamId: randomId(),
+      url: 'foobar',
+      description: 'test_hook',
+      triggers: {}
+    })
+    const count = await countWebhooks()
+    const ran = await runScheduledTasks(async () => {
+      await webhooksModule.shutdown!()
+      await webhooksModule.init!(
+        {} as Parameters<NonNullable<typeof webhooksModule.init>>[0]
+      )
+    })
+    expect(ran).to.equal(1)
+    expect(await countWebhooks()).to.equal(count - 1)
   })
 })

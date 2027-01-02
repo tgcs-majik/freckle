@@ -17,7 +17,7 @@ import type { Knex } from 'knex'
 import type { SetOptional } from 'type-fest'
 import { PreviewStatus } from '@/modules/previews/domain/consts'
 import { compositeCursorTools } from '@/modules/shared/helpers/dbHelper'
-import { omit } from 'lodash-es'
+import { isUndefined, omit } from 'lodash-es'
 
 const ObjectPreview = buildTableHelper('object_preview', [
   'streamId',
@@ -128,12 +128,13 @@ export const storePreviewFactory =
 
 export const updateObjectPreviewFactory =
   ({ db }: { db: Knex }): UpdateObjectPreview =>
-  async ({ objectPreview }) => {
+  async ({ objectPreview, expectedStatus }) => {
     const q = tables
       .objectPreview(db)
       .where({
         streamId: objectPreview.streamId,
-        objectId: objectPreview.objectId
+        objectId: objectPreview.objectId,
+        ...(isUndefined(expectedStatus) ? {} : { previewStatus: expectedStatus })
       })
       .update({
         ...omit(objectPreview, 'streamId', 'objectId', 'incrementAttempts'),
