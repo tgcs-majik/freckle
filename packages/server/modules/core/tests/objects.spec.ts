@@ -499,8 +499,9 @@ describe('Objects @core-objects', () => {
       ],
       cursor: test.cursor
     })
-    expect(test.objects[1].id < test.objects[2].id)
-    expect(test.objects[2].id < test2.objects[0].id)
+    const ids = [...test.objects, ...test2.objects].map(({ id }) => id)
+    expect(ids).to.deep.equal([...new Set(ids)].sort())
+    expect(ids).to.have.length(6)
   })
 
   it('should just order results by something', async () => {

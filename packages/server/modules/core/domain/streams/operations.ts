@@ -32,7 +32,7 @@ import type { Logger } from 'pino'
 import type { ProjectRecordVisibility } from '@/modules/core/helpers/types'
 
 export type LegacyGetStreams = (params: {
-  cursor?: string | Date | null | undefined
+  cursor?: string | null | undefined
   limit: number
   orderBy?: string | null | undefined
   visibility?: ProjectRecordVisibility | 'all' | null | undefined
@@ -48,7 +48,7 @@ export type LegacyGetStreams = (params: {
 }) => Promise<{
   streams: StreamWithOptionalRole[]
   totalCount: number
-  cursorDate: Nullable<Date>
+  cursor: Nullable<string>
 }>
 
 export type GetStreams = (

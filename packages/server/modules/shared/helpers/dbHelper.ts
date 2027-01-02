@@ -11,7 +11,7 @@ import type { Dayjs } from 'dayjs'
 import dayjs from 'dayjs'
 import type { MaybeNullOrUndefined, Nullable } from '@speckle/shared'
 import type { SchemaConfig } from '@/modules/core/dbSchema'
-import { has, isObjectLike, isString, mapValues, pick, times } from 'lodash-es'
+import { get, isObjectLike, isString, mapValues, pick, times } from 'lodash-es'
 
 export type Collection<T> = {
   cursor: string | null
@@ -239,7 +239,7 @@ export const compositeCursorTools = <
   const decode = (cursor: MaybeNullOrUndefined<string>): Nullable<Cursor> =>
     decodeCompositeCursor(
       cursor,
-      (c) => isObjectLike(c) && args.cols.every((col) => has(c, col))
+      (c) => isObjectLike(c) && args.cols.every((col) => isString(get(c, col)))
     )
 
   /**
