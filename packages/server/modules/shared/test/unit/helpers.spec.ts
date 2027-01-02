@@ -53,6 +53,30 @@ describe('Shared helpers @shared', () => {
       expect(decodeIsoDateCursor(encodeCursor('tomorrow'))).to.equal(null)
     })
 
+    it('have none after the last page', () => {
+      const { resolveNewCursor } = compositeCursorTools({
+        schema: Users,
+        cols: ['createdAt', 'id']
+      })
+      expect(resolveNewCursor([])).to.equal(null)
+    })
+
+    it('filter in the order of the page, also when they are decoded already', () => {
+      const { applyCursorSortAndFilter } = compositeCursorTools({
+        schema: Users,
+        cols: ['createdAt', 'id']
+      })
+      const { sql, bindings } = applyCursorSortAndFilter({
+        query: db('users'),
+        cursor: { createdAt: '2027-01-01', id: 'ann' },
+        sort: 'asc'
+      }).toSQL()
+
+      expect(sql).to.include('("users"."createdAt", "users"."id") > (?, ?)')
+      expect(sql).to.include('order by "users"."createdAt" asc, "users"."id" asc')
+      expect(bindings).to.deep.equal(['2027-01-01', 'ann'])
+    })
+
     it('read only what has all the columns', () => {
       const { decode, resolveNewCursor } = compositeCursorTools({
         schema: Users,

@@ -300,6 +300,20 @@ export const testApolloSubscriptionServer = async () => {
   const mockWsServer = new MockSocket.Server(serverUrl)
   set(mockWsServer, 'removeListener', mockWsServer.off.bind(mockWsServer)) // backwards compat w/ subscriptions-transport-ws
 
+  // A real connection closes once. The mock closes each time it is told to, and
+  // subscriptions-transport-ws tells it again after each time, so this would never end
+  mockWsServer.on('connection', (socket) => {
+    const target = get(socket, 'target') as unknown as EventTarget
+    const dispatch = target.dispatchEvent.bind(target)
+    let isClosed = false
+    // the mock also passes what the event is about
+    target.dispatchEvent = (...args) => {
+      if (isClosed) return false
+      isClosed = args[0].type === 'close'
+      return dispatch(...args)
+    }
+  })
+
   const mockWs = MockSocket.WebSocket as unknown as ws.WebSocket
   const apolloSubServer = await buildApolloSubscriptionServer({ server: mockWsServer })
 
