@@ -587,6 +587,9 @@ const getPaginatedProjectCommentsBaseQueryFactory =
 
       // Filter by resources
       q.andWhere((w1) => {
+        // Without this, no filter would be left if none of the resources exist
+        w1.whereRaw('false')
+
         if (objectResources.length) {
           w1.orWhere((w2) => {
             w2.where(CommentLinks.col.resourceType, ResourceType.Object).whereIn(

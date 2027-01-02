@@ -55,12 +55,12 @@ export function convertStateToLegacyData(state: SerializedViewerState): LegacyDa
       camTarget[0] || 0,
       camTarget[1] || 0,
       camTarget[2] || 0,
-      zoom || 1,
-      isOrtho ? 1 : 0
+      isOrtho ? 1 : 0,
+      zoom
     ],
     filters: {
-      passMin: state.viewer.metadata.filteringState?.passMin || null,
-      passMax: state.viewer.metadata.filteringState?.passMax || null,
+      passMin: state.viewer.metadata.filteringState?.passMin ?? null,
+      passMax: state.viewer.metadata.filteringState?.passMax ?? null,
       hiddenIds: state.ui.filters.hiddenObjectIds.slice(),
       isolatedIds: state.ui.filters.isolatedObjectIds.slice(),
       sectionBox: {
