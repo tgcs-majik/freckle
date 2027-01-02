@@ -266,8 +266,8 @@ const initializeMissingData = (state: UnformattedState): SerializedViewerState =
       diff: {
         ...(state.ui?.diff || {}),
         command: state.ui?.diff?.command || null,
-        time: state.ui?.diff?.time || 0.5,
-        mode: state.ui?.diff?.mode || 1
+        time: state.ui?.diff?.time ?? 0.5,
+        mode: state.ui?.diff?.mode ?? 1
       },
       spotlightUserSessionId: state.ui?.spotlightUserSessionId || null,
       filters: (() => {

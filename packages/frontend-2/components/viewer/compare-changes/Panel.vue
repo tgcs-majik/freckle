@@ -27,7 +27,7 @@
             v-if="diffState.newVersion.value"
             :version="diffState.newVersion.value"
             :is-newest="true"
-            @click="localDiffTime = 0"
+            @click="diffTime = 0"
           />
         </div>
         <div class="grow w-1/2">
@@ -35,13 +35,13 @@
             v-if="diffState.oldVersion.value"
             :version="diffState.oldVersion.value"
             :is-newest="false"
-            @click="localDiffTime = 1"
+            @click="diffTime = 1"
           />
         </div>
       </div>
       <div class="border-y border-outline-3 py-3 mt-4">
         <FormRange
-          v-model="localDiffTime"
+          v-model="diffTime"
           label="Diff time"
           hide-header
           :min="0"
@@ -98,32 +98,28 @@ const {
   urlHashState: { diff }
 } = useInjectedViewerState()
 
-const localDiffTime = ref(diffState.time.value)
+const diffTime = computed({
+  get: () => diffState.time.value,
+  set: (newVal) => {
+    diffState.time.value = newVal
+    debouncedTrackChangeDiffTime()
+  }
+})
 
 const isColoredModeEnabled = computed(() => {
   return diffState.mode.value === VisualDiffMode.COLORED
 })
-
-watch(
-  localDiffTime,
-  (newVal) => {
-    diffState.time.value = newVal
-    debouncedTrackChangeDiffTime()
-  },
-  { immediate: false }
-)
 
 const debouncedTrackChangeDiffTime = debounce(() => {
   mp.track('Viewer Action', {
     type: 'action',
     name: 'diffs',
     action: 'set-diff-time',
-    value: localDiffTime.value
+    value: diffTime.value
   })
 }, TIME_MS.second)
 
 watch(diffState.result, () => {
-  localDiffTime.value = 0.5
   if (diffState.result.value) {
     mp.track('Viewer Action', {
       type: 'stats',

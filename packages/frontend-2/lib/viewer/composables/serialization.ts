@@ -12,7 +12,7 @@ import {
 } from '~~/lib/viewer/composables/ui'
 import { useFilterUtilities } from '~/lib/viewer/composables/filtering/filtering'
 import { useFilteringDataStore } from '~/lib/viewer/composables/filtering/dataStore'
-import { CameraController, SectionTool, VisualDiffMode } from '@speckle/viewer'
+import { CameraController, SectionTool } from '@speckle/viewer'
 import type {
   FilterLogic,
   SerializedFilterData
@@ -335,8 +335,8 @@ export function useApplySerializedState() {
       : null
     const activeDiffEnabled = !!diff.enabled.value
     if (command && command.diffs.length && formattedState.ui?.diff) {
-      diff.time.value = formattedState.ui.diff.time || 0.5
-      diff.mode.value = formattedState.ui?.diff.mode || VisualDiffMode.COLORED
+      diff.time.value = formattedState.ui.diff.time
+      diff.mode.value = formattedState.ui.diff.mode
 
       const instruction = command.diffs[0]
       await diffModelVersions(

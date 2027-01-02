@@ -320,6 +320,11 @@ describe('Viewer State helpers', () => {
       ).toEqual(['is', 'is', 'is not'])
     })
 
+    it('keeps a comparison at its very start, and without colours', () => {
+      const diff = { command: 'diff', time: 0, mode: 0 }
+      expect(formatUi({ diff }).diff).toEqual(diff)
+    })
+
     it('drops a section box that is not complete', () => {
       expect(formatUi({ sectionBox: { min: [0, 0, 0] } }).sectionBox).toBeNull()
       expect(formatUi({ sectionBox: { max: [0, 0, 0] } }).sectionBox).toBeNull()

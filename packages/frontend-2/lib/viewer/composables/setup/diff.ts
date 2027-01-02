@@ -27,8 +27,16 @@ export function setupUiDiffState(
     }
   } = state
   const result = shallowRef(undefined as Optional<DiffResult>)
-  const time = ref(0.5)
-  const mode = ref<VisualDiffMode>(VisualDiffMode.COLORED)
+  const defaults = { time: 0.5, mode: VisualDiffMode.COLORED }
+  const time = ref(defaults.time)
+  const mode = ref<VisualDiffMode>(defaults.mode)
+
+  // the next comparison starts with the defaults, unless it was saved with other values
+  watch(diff, (command) => {
+    if (command) return
+    time.value = defaults.time
+    mode.value = defaults.mode
+  })
 
   // TODO: Only single diff for now
   const getVersion = (type: keyof DiffInstruction) => {

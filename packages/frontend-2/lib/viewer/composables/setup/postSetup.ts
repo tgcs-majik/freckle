@@ -7,7 +7,6 @@ import {
 } from '@vueuse/core'
 import {
   ViewerEvent,
-  VisualDiffMode,
   CameraController,
   DiffExtension,
   UpdateFlags,
@@ -747,6 +746,7 @@ function useDiffingIntegration() {
         return
 
       if (!newCommand || oldVal) {
+        state.ui.diff.result.value = undefined
         await diffExtension.undiff()
         if (!newCommand) return
       }
@@ -774,38 +774,27 @@ function useDiffingIntegration() {
   // const preventWatchers = 0
   watch(state.ui.diff.result, (val) => {
     if (!val) return
-    // reset visual diff time and mode on new diff result
-    // sometimes the watcher won't fire even when the values are updated, because they're updated to
-    // the same values that they were already. because of that we're manually & forcefully running
-    // the relevant watchers when diffResult changes
-    ignoreDiffModeUpdates(() => {
-      ignoreDiffTimeUpdates(() => {
-        state.ui.diff.time.value = 0.5
-        state.ui.diff.mode.value = VisualDiffMode.COLORED
-
-        // this watcher also updates diffTime, so no need to invoke that separately
-        triggerDiffModeWatch()
-      })
-    })
+    // the new result has to be drawn, though its time and mode have not changed
+    // this watcher also updates diffTime, so no need to invoke that separately
+    triggerDiffModeWatch()
   })
 
-  const { ignoreUpdates: ignoreDiffTimeUpdates } = watchTriggerable(
-    state.ui.diff.time,
+  watch(state.ui.diff.time, (val) => {
+    if (!hasInitialLoadFired.value) return
+    if (!state.ui.diff.result.value) return
+
+    diffExtension.updateVisualDiff(val, state.ui.diff.mode.value)
+  })
+
+  const { trigger: triggerDiffModeWatch } = watchTriggerable(
+    state.ui.diff.mode,
     (val) => {
       if (!hasInitialLoadFired.value) return
       if (!state.ui.diff.result.value) return
 
-      diffExtension.updateVisualDiff(val, state.ui.diff.mode.value)
+      diffExtension.updateVisualDiff(state.ui.diff.time.value, val)
     }
   )
-
-  const { trigger: triggerDiffModeWatch, ignoreUpdates: ignoreDiffModeUpdates } =
-    watchTriggerable(state.ui.diff.mode, (val) => {
-      if (!hasInitialLoadFired.value) return
-      if (!state.ui.diff.result.value) return
-
-      diffExtension.updateVisualDiff(state.ui.diff.time.value, val)
-    })
 
   useOnViewerLoadComplete(({ isInitial }) => {
     if (!isInitial) return
