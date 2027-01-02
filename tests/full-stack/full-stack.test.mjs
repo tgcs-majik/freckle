@@ -49,17 +49,16 @@ const compose = (args, options) =>
   )
 const show = { stdio: 'inherit' }
 
+// the middle of the page, where only the model is drawn
+const middle = { x: 400, y: 200, width: 900, height: 600 }
+
 let browser
 let page
 
-/* global atob, Blob, createImageBitmap, OffscreenCanvas -- used in the browser */
-/**
- * Whether a PNG image shows the dark grey model on its white background. Measured: 0.10 of the
- * thumbnail and 0.27 of the viewer is dark. It is 0 without the model, and nearly 1 if all is
- * black or behind a message.
- */
-const showsModel = async (png) => {
-  const dark = await page.evaluate(async (base64) => {
+/* global atob, Blob, createImageBitmap, OffscreenCanvas, window -- used in the browser */
+/** Which part of a PNG image, from 0 to 1, is dark, and which part is green. */
+const coloursOf = (png) =>
+  page.evaluate(async (base64) => {
     const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
     const image = await createImageBitmap(new Blob([bytes]))
     const { width, height } = image
@@ -69,9 +68,21 @@ const showsModel = async (png) => {
     context.drawImage(image, 0, 0)
     const { data } = context.getImageData(0, 0, width, height)
     let dark = 0
-    for (let i = 0; i < data.length; i += 4) if (data[i] < 180) dark++
-    return dark / (width * height)
+    let green = 0
+    for (let i = 0; i < data.length; i += 4) {
+      if (data[i] < 180) dark++
+      if (data[i + 1] > data[i] + 20 && data[i + 1] > data[i + 2] + 20) green++
+    }
+    return { dark: dark / (width * height), green: green / (width * height) }
   }, png.toString('base64'))
+
+/**
+ * Whether a PNG image shows the dark grey model on its white background. Measured: 0.10 of the
+ * thumbnail and 0.27 of the viewer is dark. It is 0 without the model, and nearly 1 if all is
+ * black or behind a message.
+ */
+const showsModel = async (png) => {
+  const { dark } = await coloursOf(png)
   return dark > 0.02 && dark < 0.5
 }
 
@@ -169,9 +180,7 @@ test('a person uploads an IFC file and looks at it', async (t) => {
     const downloaded = page.waitForResponse('**/single')
     await page.locator('a[href*="/models/"]').first().click()
     await page.locator('canvas').first().waitFor()
-    // the middle of the page, where only the model is drawn
-    const clip = { x: 400, y: 200, width: 900, height: 600 }
-    while (!(await showsModel(await page.screenshot({ clip }))))
+    while (!(await showsModel(await page.screenshot({ clip: middle }))))
       await page.waitForTimeout(500)
     model = await (await downloaded).json()
   })
@@ -193,5 +202,101 @@ test('a person uploads an IFC file and looks at it', async (t) => {
     assert.equal((await partDownloaded).status(), 200)
     // nothing is still loading
     await other.getByText(/^\d+%$/).waitFor({ state: 'hidden' })
+  })
+
+  await t.test('open a comment about a comparison', { timeout: 60_000 }, async () => {
+    const [, projectId, modelId] = /projects\/(\w+)\/models\/(\w+)/.exec(page.url())
+    const { value: token } = (await page.context().cookies(site)).find(
+      ({ name }) => name === 'authn'
+    )
+    const send = async (query, input) => {
+      const response = await page.request.post(`${site}/graphql`, {
+        headers: { authorization: `Bearer ${token}` },
+        data: { query, variables: { input } }
+      })
+      const { data, errors } = await response.json()
+      assert.equal(errors, undefined)
+      return data
+    }
+
+    const message = 'Only a part'
+    const text = { type: 'text', text: 'Look at this' }
+    const doc = { type: 'doc', content: [{ type: 'paragraph', content: [text] }] }
+    const [part] = Object.keys(model.__closure)
+    const createVersion = async (objectId, message) => {
+      const { versionMutations } = await send(
+        'mutation ($input: CreateVersionInput!) { versionMutations { create(input: $input) { id } } }',
+        { projectId, modelId, objectId, message }
+      )
+      return `${modelId}@${versionMutations.create.id}`
+    }
+    const versionB = await createVersion(part, message)
+    const versionA = await createVersion(model.id)
+    const command = JSON.stringify({ diffs: [{ versionA, versionB }] })
+    const { commentMutations } = await send(
+      'mutation ($input: CreateCommentInput!) { commentMutations { create(input: $input) { id } } }',
+      {
+        projectId,
+        resourceIdString: versionA,
+        content: { doc },
+        viewerState: {
+          projectId,
+          sessionId: 'test',
+          viewer: {},
+          resources: { request: { resourceIdString: versionA } },
+          // at its start, and without colours
+          ui: {
+            camera: { position: [10, 10, 10], target: [0, 0, 0] },
+            diff: {
+              command,
+              time: 0,
+              mode: 0
+            }
+          }
+        }
+      }
+    )
+
+    const time = page.locator('[name=diffTime]')
+    const colours = page.getByRole('switch', { name: 'color-objects-by-status' })
+    const expectComparison = async (expected) => {
+      // it is there when objects of it are counted
+      await page
+        .getByText(/^[1-9]\d*$/)
+        .first()
+        .waitFor()
+      const checked = await colours.getAttribute('aria-checked')
+      assert.deepEqual({ time: await time.inputValue(), colours: checked }, expected)
+      const isDrawn = async () => {
+        const { dark, green } = await coloursOf(await page.screenshot({ clip: middle }))
+        // measured: 0.026 is dark without colours, and 0.016 is green with them
+        const part = checked === 'true' ? green : dark - green
+        return part > 0.01 && part < 0.1
+      }
+      while (!(await isDrawn())) await page.waitForTimeout(500)
+    }
+
+    const { id } = commentMutations.create
+    await page.goto(`${site}/projects/${projectId}/models/${versionA}#threadId=${id}`)
+    await expectComparison({ time: '0', colours: 'false' })
+
+    // without the comment, the next one starts in the middle and in colour
+    const back = page.getByText('Version changes').locator('..').getByRole('button')
+    await back.click()
+    await page.evaluate(() => (window.location.hash = '')) // closes the comment
+    await page.getByText(text.text).waitFor({ state: 'hidden' })
+    const version = page.locator('.group').filter({ hasText: message })
+    await version.getByRole('button').last().click()
+    await page.getByText('View changes').click()
+    await expectComparison({ time: '0.5', colours: 'true' })
+
+    // and so does one that is opened with a link
+    await colours.click()
+    await expectComparison({ time: '0.5', colours: 'false' })
+    await back.click()
+    await back.waitFor({ state: 'hidden' })
+    const link = `diff=${encodeURIComponent(command)}`
+    await page.evaluate((hash) => (window.location.hash = hash), link)
+    await expectComparison({ time: '0.5', colours: 'true' })
   })
 })
