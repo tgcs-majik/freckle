@@ -3,7 +3,6 @@ import type { Resolvers } from '@/modules/core/graph/generated/graphql'
 import { db } from '@/db/knex'
 import {
   getBranchPendingVersionsFactory,
-  getFileInfoFactory,
   getFileInfoFactoryV2,
   getModelUploadsItemsFactory,
   getModelUploadsTotalCountFactory,
@@ -330,7 +329,10 @@ export default {
     },
     async fileUpload(parent, args) {
       const projectDb = await getProjectDbClient({ projectId: parent.id })
-      return await getFileInfoFactory({ db: projectDb })({ fileId: args.id })
+      return await getFileInfoFactoryV2({ db: projectDb })({
+        fileId: args.id,
+        projectId: parent.id
+      })
     }
   },
   Project: {

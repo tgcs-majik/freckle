@@ -50,7 +50,7 @@ const streamWebhooksResolver = async (
 
   if (args.id) {
     const wh = await getWebhookByIdFactory({ db: projectDb })({ id: args.id })
-    const items = wh ? [wh] : []
+    const items = wh?.streamId === parent.id ? [wh] : []
     return { items, totalCount: items.length }
   }
 

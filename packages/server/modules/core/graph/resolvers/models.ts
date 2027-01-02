@@ -110,7 +110,7 @@ export default {
       const model = await ctx.loaders
         .forRegion({ db: projectDB })
         .branches.getById.load(args.id)
-      if (!model) {
+      if (model?.streamId !== parent.id) {
         throw new BranchNotFoundError('Model not found')
       }
 

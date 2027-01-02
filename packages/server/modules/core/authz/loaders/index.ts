@@ -47,7 +47,7 @@ export default defineModuleLoaders(async () => {
       const version = await dataLoaders
         .forRegion({ db })
         .commits.getById.load(versionId)
-      if (!version) return null
+      if (version?.streamId !== projectId) return null
 
       return {
         ...version,
